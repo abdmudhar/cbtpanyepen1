@@ -193,6 +193,14 @@
                         <i class="fa-solid fa-right-to-bracket"></i> <span id="loginSubmitBtnText">Masuk sebagai Admin Utama</span>
                     </button>
                 </form>
+<!-- Tombol Install Aplikasi PWA Langsung di Layar Login -->
+                <div id="pwaInstallContainer" class="hidden mt-4 pt-4 border-t border-slate-100">
+                    <button type="button" id="btnInstallPWA" onclick="triggerPWAInstall()"
+                        class="w-full py-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-download text-blue-700"></i>
+                        <span>Install Aplikasi ke Perangkat (Desktop / HP)</span>
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -5202,10 +5210,58 @@ ${rawText}`;
             showToast(`Ujian "${finishedName}" selesai! Nilai akhir: ${finalScore} (masuk ke Rekap Nilai).`, 'success');
         };
 
+// =====================================================================
+        // INISIALISASI IKON APLIKASI, TOMBOL INSTALL & SERVICE WORKER PWA
         // =====================================================================
-        // INISIALISASI IKON APLIKASI & SERVICE WORKER PWA
-        // =====================================================================
-        function initPWAManifestAndIcons() {
+        let deferredInstallPrompt = null;
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const installBox = document.getElementById('pwaInstallContainer');
+            if (installBox) {
+                installBox.classList.remove('hidden');
+            }
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            const installBox = document.getElementById('pwaInstallContainer');
+            if (installBox) {
+                installBox.classList.add('hidden');
+            }
+            showToast('Aplikasi Portal CBT Admin berhasil dipasang di perangkat!', 'success');
+        });
+
+        window.triggerPWAInstall = async function() {
+            if (!deferredInstallPrompt) {
+                showToast('Gunakan menu browser (⋮) > "Install App" atau "Tambahkan ke Layar Utama".', 'info');
+                return;
+            }
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                deferredInstallPrompt = null;
+                document.getElementById('pwaInstallContainer')?.classList.add('hidden');
+            }
+        };
+
+        function generatePngIconDataUrl(svgDataUrl, size) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, size, size);
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.src = svgDataUrl;
+            });
+        }
+
+        async function initPWAManifestAndIcons() {
             const svgIcon = `
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
                     <defs>
@@ -5232,16 +5288,31 @@ ${rawText}`;
             const appleIconEl = document.getElementById('pwa-apple-icon');
             if (faviconEl) faviconEl.href = svgDataUrl;
 
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                canvas.width = 192;
-                canvas.height = 192;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, 192, 192);
-                if (appleIconEl) appleIconEl.href = canvas.toDataURL('image/png');
+            const png192 = await generatePngIconDataUrl(svgDataUrl, 192);
+            const png512 = await generatePngIconDataUrl(svgDataUrl, 512);
+            if (appleIconEl) appleIconEl.href = png192;
+
+            // Buat Manifest dinamis dengan ikon PNG 192x192 & 512x512 agar syarat install Chrome/Edge terpenuhi
+            const manifestObj = {
+                name: "Portal Admin & Wali Kelas (CBT SAS) - UPTD SDN Panyepen 1",
+                short_name: "CBT Admin SD",
+                start_url: window.location.href.split('#')[0],
+                scope: "./",
+                display: "standalone",
+                background_color: "#0f172a",
+                theme_color: "#0f172a",
+                icons: [
+                    { src: png192, sizes: "192x192", type: "image/png", purpose: "any" },
+                    { src: png512, sizes: "512x512", type: "image/png", purpose: "any" }
+                ]
             };
-            img.src = svgDataUrl;
+
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const manifestLink = document.getElementById('pwa-manifest');
+            if (manifestLink) {
+                manifestLink.href = manifestUrl;
+            }
 
             // Registrasi Service Worker dari file fisik ./sw.js
             if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
