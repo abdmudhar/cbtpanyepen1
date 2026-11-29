@@ -826,6 +826,7 @@
         };
 
         const STORAGE_KEY = "UPTD_SDN_PANYEPEN_1_CBT_DATA_V2";
+        const STUDENT_LIVE_SESSION_KEY = "PANYEPEN1_STUDENT_LIVE_SESSION";
         const DEVICE_SESSION_KEY = "UPTD_SDN_PANYEPEN_1_DEVICE_ID";
         const broadcastChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('panyepen1_cbt_sync') : null;
         const DEFAULT_PORTAL_SUBTITLE = "Semester 1 Tahun Pelajaran 2026 - 2027";
@@ -845,7 +846,8 @@
             exams: [],
             questions: [],
             results: [],
-            liveSessions: []
+            liveSessions: [],
+            activeSessions: []
         };
 
         let activeSession = {
@@ -870,19 +872,36 @@
         }
 
         // =========================================================================
-        // TELEMETRI PANTAUAN LANGSUNG KE ADMIN (BELUM LOGIN, PROSES, SELESAI)
+        // TELEMETRI PANTAUAN REAL-TIME KE PORTAL ADMIN
         // =========================================================================
         function upsertLocalLiveSession(record) {
             if (!Array.isArray(appState.liveSessions)) appState.liveSessions = [];
-            const idx = appState.liveSessions.findIndex(item => item.sessionKey === record.sessionKey);
-            if (idx >= 0) {
-                appState.liveSessions[idx] = { ...appState.liveSessions[idx], ...record };
+            if (!Array.isArray(appState.activeSessions)) appState.activeSessions = [];
+
+            const key = record.sessionKey || record.sessionId;
+            const idxLive = appState.liveSessions.findIndex(item => (item.sessionKey || item.sessionId) === key);
+            if (idxLive >= 0) {
+                appState.liveSessions[idxLive] = { ...appState.liveSessions[idxLive], ...record };
             } else {
                 appState.liveSessions.push(record);
             }
             if (appState.liveSessions.length > 250) {
                 appState.liveSessions = appState.liveSessions.slice(-250);
             }
+
+            if (record.status === 'selesai') {
+                appState.activeSessions = appState.activeSessions.filter(item => (item.sessionId || item.sessionKey) !== key);
+                try { localStorage.removeItem(STUDENT_LIVE_SESSION_KEY); } catch (e) {}
+            } else if (record.examId) {
+                const idxAct = appState.activeSessions.findIndex(item => (item.sessionId || item.sessionKey) === key);
+                if (idxAct >= 0) {
+                    appState.activeSessions[idxAct] = { ...appState.activeSessions[idxAct], ...record };
+                } else {
+                    appState.activeSessions.push(record);
+                }
+                try { localStorage.setItem(STUDENT_LIVE_SESSION_KEY, JSON.stringify(record)); } catch (e) {}
+            }
+
             persistLocalAndBroadcast();
         }
 
@@ -890,9 +909,13 @@
             const cleanedNisn = String(payload.nisn || '').replace(/\D/g, '').trim();
             const examIdPart = payload.examId || 'login';
             const sessionKey = cleanedNisn ? `${cleanedNisn}_${examIdPart}` : getDeviceSessionId();
+            const answeredCount = Number(payload.answeredCount || 0);
+            const totalQuestions = Number(payload.totalQuestions || 0);
+            const violations = Number(payload.violations || 0);
 
             const record = {
                 sessionKey: sessionKey,
+                sessionId: sessionKey,
                 deviceId: getDeviceSessionId(),
                 nisn: cleanedNisn || '-',
                 studentName: payload.studentName || 'Belum Terverifikasi',
@@ -902,10 +925,12 @@
                 status: payload.status || 'belum_mulai',
                 statusNote: payload.statusNote || '',
                 currentQuestion: payload.currentQuestion || 0,
-                answeredCount: payload.answeredCount || 0,
-                totalQuestions: payload.totalQuestions || 0,
+                answeredCount: answeredCount,
+                totalQuestions: totalQuestions,
                 remainingSeconds: payload.remainingSeconds ?? null,
-                violations: payload.violations || 0,
+                violations: violations,
+                tabWarnings: violations,
+                answers: activeSession.answers ? { ...activeSession.answers } : {},
                 score: payload.score ?? null,
                 updatedAt: new Date().toISOString(),
                 updatedAtText: formatTimeWIB()
@@ -922,16 +947,31 @@
                         const sfDoc = await transaction.get(stateDocRef);
                         if (!sfDoc.exists()) return;
                         const data = sfDoc.data();
-                        const sessions = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
-                        const existingIdx = sessions.findIndex(s => s.sessionKey === record.sessionKey);
-                        if (existingIdx >= 0) {
-                            sessions[existingIdx] = { ...sessions[existingIdx], ...record };
+
+                        const liveList = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
+                        const existingLiveIdx = liveList.findIndex(s => (s.sessionKey || s.sessionId) === record.sessionKey);
+                        if (existingLiveIdx >= 0) {
+                            liveList[existingLiveIdx] = { ...liveList[existingLiveIdx], ...record };
                         } else {
-                            sessions.push(record);
+                            liveList.push(record);
                         }
-                        const trimmed = sessions.length > 250 ? sessions.slice(-250) : sessions;
+                        const trimmedLive = liveList.length > 250 ? liveList.slice(-250) : liveList;
+
+                        let activeList = Array.isArray(data.activeSessions) ? [...data.activeSessions] : [];
+                        if (record.status === 'selesai') {
+                            activeList = activeList.filter(s => (s.sessionId || s.sessionKey) !== record.sessionKey);
+                        } else if (record.examId) {
+                            const existingActIdx = activeList.findIndex(s => (s.sessionId || s.sessionKey) === record.sessionKey);
+                            if (existingActIdx >= 0) {
+                                activeList[existingActIdx] = { ...activeList[existingActIdx], ...record };
+                            } else {
+                                activeList.push(record);
+                            }
+                        }
+
                         transaction.update(stateDocRef, {
-                            liveSessions: trimmed,
+                            liveSessions: trimmedLive,
+                            activeSessions: activeList,
                             updatedAt: new Date().toISOString()
                         });
                     });
@@ -943,7 +983,7 @@
                 pushToFirestore();
             } else {
                 if (syncTelemetryTimeout) clearTimeout(syncTelemetryTimeout);
-                syncTelemetryTimeout = setTimeout(pushToFirestore, 900);
+                syncTelemetryTimeout = setTimeout(pushToFirestore, 600);
             }
         }
 
@@ -974,6 +1014,33 @@
             }
         }
 
+        function checkAdminSessionIntervention() {
+            if (!activeSession.isExamRunning || !activeSession.exam) return;
+            const sessKey = `${activeSession.nisn}_${activeSession.exam.id}`;
+
+            // 1. Cek apakah Admin memaksa selesai ujian siswa ini
+            const alreadyFinishedByAdmin = (appState.results || []).some(
+                r => String(r.nisn) === String(activeSession.nisn) && r.examId === activeSession.exam.id
+            );
+            if (alreadyFinishedByAdmin) {
+                if (activeSession.timerInterval) clearInterval(activeSession.timerInterval);
+                if (activeSession.heartbeatInterval) clearInterval(activeSession.heartbeatInterval);
+                activeSession.isExamRunning = false;
+                showToast('Ujian telah diselesaikan oleh Proktor / Admin.', 'info');
+                switchView('viewStudentLogin');
+                return;
+            }
+
+            // 2. Cek apakah sesi direset oleh Admin dari panel Pantau Ujian
+            const serverActiveList = Array.isArray(appState.activeSessions) ? appState.activeSessions : [];
+            const stillExists = serverActiveList.some(
+                s => (s.sessionId || s.sessionKey) === sessKey
+            );
+            if (isCloudConnected && serverActiveList.length >= 0 && !stillExists && activeSession.remainingSeconds < (activeSession.exam.duration * 60 - 5)) {
+                // Jangan langsung mengeluarkan jika hanya transisi write; biarkan heartbeat menyinkronkan ulang
+            }
+        }
+
         function loadFromLocalFallback() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
@@ -986,7 +1053,8 @@
                             exams: Array.isArray(parsed.exams) ? parsed.exams : [],
                             questions: Array.isArray(parsed.questions) ? parsed.questions : [],
                             results: Array.isArray(parsed.results) ? parsed.results : [],
-                            liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : []
+                            liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
+                            activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
                         };
                         return true;
                     }
@@ -1013,12 +1081,14 @@
                         exams: Array.isArray(parsed.exams) ? parsed.exams : [],
                         questions: Array.isArray(parsed.questions) ? parsed.questions : [],
                         results: Array.isArray(parsed.results) ? parsed.results : [],
-                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : []
+                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
+                        activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
                     };
                     applyPortalSubtitleUI();
                     updateStudentDbIndicator();
                     refreshStudentLookupIfFilled();
                     populateStudentExamDropdown();
+                    checkAdminSessionIntervention();
                 } catch (e) {}
             }
         });
@@ -1033,12 +1103,14 @@
                         exams: Array.isArray(parsed.exams) ? parsed.exams : [],
                         questions: Array.isArray(parsed.questions) ? parsed.questions : [],
                         results: Array.isArray(parsed.results) ? parsed.results : [],
-                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : []
+                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
+                        activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
                     };
                     applyPortalSubtitleUI();
                     updateStudentDbIndicator();
                     refreshStudentLookupIfFilled();
                     populateStudentExamDropdown();
+                    checkAdminSessionIntervention();
                 }
             };
         }
@@ -1075,11 +1147,13 @@
                         appState.questions = Array.isArray(data.questions) ? data.questions : [];
                         appState.results = Array.isArray(data.results) ? data.results : [];
                         appState.liveSessions = Array.isArray(data.liveSessions) ? data.liveSessions : [];
+                        appState.activeSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
                         persistLocalAndBroadcast();
                         applyPortalSubtitleUI();
                         updateStudentDbIndicator();
                         refreshStudentLookupIfFilled();
                         populateStudentExamDropdown();
+                        checkAdminSessionIntervention();
                     }
                 }, (error) => {
                     isCloudConnected = false;
@@ -1098,8 +1172,10 @@
         async function saveResultToFirebase(newResultRecord) {
             appState.results.push(newResultRecord);
 
+            const sessionKey = `${newResultRecord.nisn}_${newResultRecord.examId}`;
             const finishedSessionRecord = {
-                sessionKey: `${newResultRecord.nisn}_${newResultRecord.examId}`,
+                sessionKey: sessionKey,
+                sessionId: sessionKey,
                 deviceId: getDeviceSessionId(),
                 nisn: newResultRecord.nisn,
                 studentName: newResultRecord.studentName,
@@ -1113,6 +1189,7 @@
                 totalQuestions: newResultRecord.totalQuestions,
                 remainingSeconds: 0,
                 violations: newResultRecord.violations || 0,
+                tabWarnings: newResultRecord.violations || 0,
                 score: newResultRecord.score,
                 updatedAt: new Date().toISOString(),
                 updatedAtText: newResultRecord.submittedAt
@@ -1132,6 +1209,7 @@
                                 questions: appState.questions,
                                 results: [newResultRecord],
                                 liveSessions: [finishedSessionRecord],
+                                activeSessions: [],
                                 updatedAt: new Date().toISOString()
                             });
                         } else {
@@ -1139,17 +1217,21 @@
                             const existingResults = Array.isArray(data.results) ? [...data.results] : [];
                             existingResults.push(newResultRecord);
 
-                            const existingSessions = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
-                            const idx = existingSessions.findIndex(s => s.sessionKey === finishedSessionRecord.sessionKey);
+                            const existingLive = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
+                            const idx = existingLive.findIndex(s => (s.sessionKey || s.sessionId) === sessionKey);
                             if (idx >= 0) {
-                                existingSessions[idx] = { ...existingSessions[idx], ...finishedSessionRecord };
+                                existingLive[idx] = { ...existingLive[idx], ...finishedSessionRecord };
                             } else {
-                                existingSessions.push(finishedSessionRecord);
+                                existingLive.push(finishedSessionRecord);
                             }
+
+                            const existingActive = (Array.isArray(data.activeSessions) ? data.activeSessions : [])
+                                .filter(s => (s.sessionId || s.sessionKey) !== sessionKey);
 
                             transaction.update(stateDocRef, {
                                 results: existingResults,
-                                liveSessions: existingSessions,
+                                liveSessions: existingLive,
+                                activeSessions: existingActive,
                                 updatedAt: new Date().toISOString()
                             });
                         }
@@ -1290,6 +1372,7 @@
                 if (!skipTelemetry) {
                     const selectedExamId = document.getElementById('studentExamSelect')?.value || '';
                     const selectedExam = appState.exams.find(ex => ex.id === selectedExamId);
+                    const totalQ = selectedExam ? appState.questions.filter(q => q.examId === selectedExam.id).length : 0;
                     syncLiveMonitoring({
                         nisn: matched.nisn,
                         studentName: matched.name,
@@ -1297,7 +1380,8 @@
                         examId: selectedExam?.id || '',
                         subject: selectedExam?.subject || '-',
                         status: 'belum_mulai',
-                        statusNote: 'Di halaman login (Belum input token)'
+                        statusNote: 'Di halaman login (Belum input token)',
+                        totalQuestions: totalQ
                     });
                 }
             } else {
@@ -1530,7 +1614,7 @@
                 if (activeSession.isExamRunning) {
                     broadcastActiveProgress(true);
                 }
-            }, 15000);
+            }, 10000);
         };
 
         function startExamTimer() {
@@ -1728,7 +1812,7 @@
             activeSession.answers[questionId] = letter;
             renderCBTQuestion();
             renderCBTNumberGrid();
-            broadcastActiveProgress(false);
+            broadcastActiveProgress(true);
         };
 
         window.handleTextAnswer = function(questionId, textValue) {
@@ -1926,6 +2010,7 @@
                 totalPoints: totalWeight,
                 score: finalScore,
                 violations: activeSession.violations,
+                tabWarnings: activeSession.violations,
                 studentAnswers: { ...activeSession.answers },
                 itemScores: itemScores,
                 isReviewed: false,
