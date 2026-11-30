@@ -121,6 +121,20 @@
         .animate-slide-up {
             animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
+
+        @keyframes marqueeRun {
+            0%   { transform: translateX(0%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            padding-left: 100%;
+            animation: marqueeRun var(--marquee-speed, 20s) linear infinite;
+        }
+        .animate-marquee:hover {
+            animation-play-state: paused;
+        }
     </style>
 </head>
 <body class="bg-mesh text-slate-800 font-sans antialiased min-h-[100dvh] flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
@@ -695,11 +709,13 @@
     </div>
 
     <div id="globalAnnouncementBar" class="hidden fixed bottom-3 left-3 right-3 z-[9990] max-w-2xl mx-auto px-4 py-3 rounded-2xl bg-amber-400 text-slate-950 shadow-2xl border border-amber-500 flex items-center justify-between gap-3 text-xs font-extrabold">
-        <div class="flex items-center gap-2.5">
-            <i class="fa-solid fa-bullhorn text-base shrink-0"></i>
-            <span id="globalAnnouncementText"></span>
+        <div class="flex items-center gap-2.5 overflow-hidden flex-1">
+            <i class="fa-solid fa-bullhorn text-base shrink-0 animate-bounce"></i>
+            <div class="overflow-hidden flex-1">
+                <span id="globalAnnouncementText" class="animate-marquee" style="--marquee-speed: 20s;"></span>
+            </div>
         </div>
-        <button onclick="document.getElementById('globalAnnouncementBar').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-black/10 hover:bg-black/20">
+        <button onclick="document.getElementById('globalAnnouncementBar').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-black/10 hover:bg-black/20 shrink-0">
             <i class="fa-solid fa-xmark"></i>
         </button>
     </div>
@@ -728,8 +744,13 @@
             const annBar = document.getElementById('globalAnnouncementBar');
             const annText = document.getElementById('globalAnnouncementText');
             if (annBar && annText) {
-                if (maint.announcement && String(maint.announcement).trim()) {
-                    annText.textContent = String(maint.announcement).trim();
+                const showOnStudent = maint.announcementTargetStudent !== undefined ? !!maint.announcementTargetStudent : true;
+                const textVal = maint.announcement ? String(maint.announcement).trim() : '';
+                const speedSec = Math.max(8, Math.min(45, Number(maint.announcementSpeed) || 20));
+
+                if (textVal && showOnStudent) {
+                    annText.textContent = textVal;
+                    annText.style.setProperty('--marquee-speed', `${speedSec}s`);
                     annBar.classList.remove('hidden');
                 } else {
                     annBar.classList.add('hidden');
