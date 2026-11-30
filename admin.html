@@ -70,27 +70,79 @@
         }
 
         /* Aturan Khusus Cetak Kartu Ujian */
+/* Aturan Khusus Cetak Kartu Ujian */
         @media print {
-            body * {
-                visibility: hidden;
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
             }
-            #examCardPrintArea, #examCardPrintArea * {
-                visibility: visible;
-            }
-            #examCardPrintArea {
-                position: fixed;
-                left: 0;
-                top: 0;
-                width: 100%;
-                padding: 12mm;
+
+            html, body {
                 background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
+
+            /* Sembunyikan semua elemen selain modal kartu ujian */
+            body > *:not(#appRoot),
+            #appRoot > *:not(#examCardModal),
             .no-print {
                 display: none !important;
             }
+
+            /* Reset tampilan modal agar mengikuti aliran halaman cetak normal */
+            #examCardModal {
+                position: static !important;
+                display: block !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+
+            #examCardModal > div {
+                position: static !important;
+                box-shadow: none !important;
+                border: none !important;
+                border-radius: 0 !important;
+                max-width: 100% !important;
+                max-height: none !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                transform: none !important;
+                animation: none !important;
+                overflow: visible !important;
+                display: block !important;
+            }
+
+            #examCardModal > div > div:last-child {
+                margin-top: 0 !important;
+                padding-right: 0 !important;
+                overflow: visible !important;
+            }
+
+            #examCardPrintArea {
+                position: static !important;
+                display: grid !important;
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 10px !important;
+                width: 100% !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+
             .exam-card-item {
-                break-inside: avoid;
-                page-break-inside: avoid;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                box-shadow: none !important;
+                margin-bottom: 4px !important;
             }
         }
     </style>
