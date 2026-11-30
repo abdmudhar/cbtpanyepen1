@@ -226,15 +226,39 @@
             </div>
 
             <!-- TOMBOL SIMPAN PENGATURAN MAINTENANCE & BROADCAST -->
-            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                <div class="flex-1">
-                    <label class="block text-xs font-bold text-amber-400 mb-1">
-                        <i class="fa-solid fa-bullhorn mr-1"></i> Pengumuman Berjalan / Banner Darurat (Opsional — Kosongkan untuk mematikan):
-                    </label>
-                    <input type="text" id="globalAnnouncementInput" placeholder="Contoh: Perhatian! Ujian sesi 1 akan dimulai pukul 07.30 WIB. Pastikan koneksi stabil."
-                        class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none">
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4">
+                <div class="flex-1 space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-400 mb-1">
+                            <i class="fa-solid fa-bullhorn mr-1"></i> Pengumuman Berjalan / Banner Darurat (Opsional — Kosongkan untuk mematikan):
+                        </label>
+                        <input type="text" id="globalAnnouncementInput" placeholder="Contoh: Perhatian! Ujian sesi 1 akan dimulai pukul 07.30 WIB. Pastikan koneksi stabil."
+                            class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none">
+                    </div>
+
+                    <!-- PILIHAN TARGET BANNER DARURAT -->
+                    <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                        <span class="text-[11px] font-bold text-slate-400">
+                            <i class="fa-solid fa-bullseye text-amber-400 mr-1"></i> Tampilkan Banner di:
+                        </span>
+
+                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-emerald-500/50 cursor-pointer transition select-none">
+                            <input type="checkbox" id="chkBannerAdmin" checked class="w-3.5 h-3.5 accent-emerald-500 rounded cursor-pointer">
+                            <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-user-shield text-[11px]"></i> Portal Admin & Wali Kelas
+                            </span>
+                        </label>
+
+                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500/50 cursor-pointer transition select-none">
+                            <input type="checkbox" id="chkBannerStudent" checked class="w-3.5 h-3.5 accent-sky-500 rounded cursor-pointer">
+                            <span class="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-laptop-file text-[11px]"></i> Portal Ujian Siswa
+                            </span>
+                        </label>
+                    </div>
                 </div>
-                <button type="button" onclick="saveMaintenanceSettings()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 shrink-0 md:mt-5">
+
+                <button type="button" onclick="saveMaintenanceSettings()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 shrink-0">
                     <i class="fa-solid fa-floppy-disk"></i> Terapkan Status Maintenance ke Server
                 </button>
             </div>
@@ -468,7 +492,9 @@
                 adminMessage: 'Portal Admin sedang dalam pemeliharaan sistem oleh Super Admin. Silakan coba beberapa saat lagi.',
                 studentMaintenance: false,
                 studentMessage: 'Portal Ujian Siswa sedang dalam pemeliharaan / persiapan server oleh Panitia CBT UPTD SDN Panyepen 1.',
-                announcement: ''
+                announcement: '',
+                announcementTargetAdmin: true,
+                announcementTargetStudent: true
             };
 
             const toggleAdmin = document.getElementById('toggleAdminMaint');
@@ -485,6 +511,10 @@
             if (document.activeElement !== document.getElementById('globalAnnouncementInput')) {
                 document.getElementById('globalAnnouncementInput').value = maint.announcement || '';
             }
+
+            // Sinkronkan checkbox target banner (default true jika properti belum ada di database lama)
+            document.getElementById('chkBannerAdmin').checked = maint.announcementTargetAdmin !== undefined ? !!maint.announcementTargetAdmin : true;
+            document.getElementById('chkBannerStudent').checked = maint.announcementTargetStudent !== undefined ? !!maint.announcementTargetStudent : true;
 
             updateMaintenanceVisuals(maint.adminMaintenance, maint.studentMaintenance);
 
@@ -557,6 +587,13 @@
             const adminMessage = document.getElementById('msgAdminMaint').value.trim();
             const studentMessage = document.getElementById('msgStudentMaint').value.trim();
             const announcement = document.getElementById('globalAnnouncementInput').value.trim();
+            const announcementTargetAdmin = document.getElementById('chkBannerAdmin').checked;
+            const announcementTargetStudent = document.getElementById('chkBannerStudent').checked;
+
+            if (announcement && !announcementTargetAdmin && !announcementTargetStudent) {
+                showToast('Pilih minimal satu portal tujuan untuk menampilkan Banner Darurat!', 'warning');
+                return;
+            }
 
             await updateServerState((state) => {
                 state.maintenance = {
@@ -565,7 +602,9 @@
                     studentMaintenance,
                     adminMessage: adminMessage || 'Portal Admin sedang dalam pemeliharaan sistem.',
                     studentMessage: studentMessage || 'Portal Ujian Siswa sedang dalam pemeliharaan sistem.',
-                    announcement
+                    announcement,
+                    announcementTargetAdmin,
+                    announcementTargetStudent
                 };
             });
 
