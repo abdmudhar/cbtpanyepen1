@@ -678,6 +678,77 @@
 
     </main>
 
+    <!-- SINKRONISASI MAINTENANCE & PENGUMUMAN DARI SUPER ADMIN -->
+    <div id="globalMaintenanceOverlay" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-slate-950/95 backdrop-blur-md p-6 text-center">
+        <div class="max-w-md w-full bg-slate-900 border border-rose-500/40 rounded-3xl p-8 shadow-2xl space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center text-3xl mx-auto animate-pulse">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+            </div>
+            <span class="inline-block px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-extrabold uppercase tracking-wider">
+                Sistem Sedang Maintenance
+            </span>
+            <h2 class="text-xl font-extrabold text-white">UPTD SDN Panyepen 1</h2>
+            <p id="globalMaintenanceMessage" class="text-sm text-slate-300 leading-relaxed">
+                Portal sedang dalam pemeliharaan sistem oleh Super Admin.
+            </p>
+        </div>
+    </div>
+
+    <div id="globalAnnouncementBar" class="hidden fixed bottom-3 left-3 right-3 z-[9990] max-w-2xl mx-auto px-4 py-3 rounded-2xl bg-amber-400 text-slate-950 shadow-2xl border border-amber-500 flex items-center justify-between gap-3 text-xs font-extrabold">
+        <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-bullhorn text-base shrink-0"></i>
+            <span id="globalAnnouncementText"></span>
+        </div>
+        <button onclick="document.getElementById('globalAnnouncementBar').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-black/10 hover:bg-black/20">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+    </div>
+
+    <script>
+        window.applySuperAdminStateToPortal = function(raw) {
+            if (!raw || typeof raw !== 'object') return;
+            const isAdminPortal = !!document.getElementById('viewAdminPortal');
+            const maint = raw.maintenance || {};
+            const isLocked = isAdminPortal ? !!maint.adminMaintenance : !!maint.studentMaintenance;
+            const msg = isAdminPortal ? maint.adminMessage : maint.studentMessage;
+            const overlay = document.getElementById('globalMaintenanceOverlay');
+            const msgEl = document.getElementById('globalMaintenanceMessage');
+
+            if (overlay && msgEl) {
+                if (isLocked) {
+                    msgEl.textContent = msg || 'Portal sedang dalam pemeliharaan sistem.';
+                    overlay.classList.remove('hidden');
+                    overlay.classList.add('flex');
+                } else {
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('flex');
+                }
+            }
+
+            const annBar = document.getElementById('globalAnnouncementBar');
+            const annText = document.getElementById('globalAnnouncementText');
+            if (annBar && annText) {
+                if (maint.announcement && String(maint.announcement).trim()) {
+                    annText.textContent = String(maint.announcement).trim();
+                    annBar.classList.remove('hidden');
+                } else {
+                    annBar.classList.add('hidden');
+                }
+            }
+        };
+
+        (function watchSuperAdminMaintenance() {
+            const syncFromCache = () => {
+                try {
+                    const cached = JSON.parse(localStorage.getItem('UPTD_SDN_PANYEPEN_1_CBT_DATA_V2') || '{}');
+                    window.applySuperAdminStateToPortal(cached);
+                } catch (e) {}
+            };
+            syncFromCache();
+            setInterval(syncFromCache, 1200);
+        })();
+    </script>
+
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -859,7 +930,8 @@
             questions: [],
             results: [],
             liveSessions: [],
-            activeSessions: []
+            activeSessions: [],
+            maintenance: {}
         };
 
         let activeSession = {
@@ -904,9 +976,6 @@
             }) + ' WIB';
         }
 
-        // =========================================================================
-        // TELEMETRI PANTAUAN REAL-TIME KE PORTAL ADMIN
-        // =========================================================================
         function upsertLocalLiveSession(record) {
             if (!Array.isArray(appState.liveSessions)) appState.liveSessions = [];
             if (!Array.isArray(appState.activeSessions)) appState.activeSessions = [];
@@ -1065,9 +1134,6 @@
 
         function checkAdminSessionIntervention() {
             if (!activeSession.isExamRunning || !activeSession.exam) return;
-            const sessKey = `${activeSession.nisn}_${activeSession.exam.id}`;
-
-            // 1. Cek apakah Admin memaksa selesai ujian siswa ini
             const alreadyFinishedByAdmin = (appState.results || []).some(
                 r => String(r.nisn) === String(activeSession.nisn) && r.examId === activeSession.exam.id
             );
@@ -1077,17 +1143,29 @@
                 activeSession.isExamRunning = false;
                 showToast('Ujian telah diselesaikan oleh Proktor / Admin.', 'info');
                 switchView('viewStudentLogin');
-                return;
             }
+        }
 
-            // 2. Cek apakah sesi direset oleh Admin dari panel Pantau Ujian
-            const serverActiveList = Array.isArray(appState.activeSessions) ? appState.activeSessions : [];
-            const stillExists = serverActiveList.some(
-                s => (s.sessionId || s.sessionKey) === sessKey
-            );
-            if (isCloudConnected && serverActiveList.length >= 0 && !stillExists && activeSession.remainingSeconds < (activeSession.exam.duration * 60 - 5)) {
-                // Jangan langsung mengeluarkan jika hanya transisi write; biarkan heartbeat menyinkronkan ulang
+        function hydrateAppStateFromPayload(parsed) {
+            if (!parsed || typeof parsed !== 'object') return;
+            appState = {
+                portalSubtitle: parsed.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
+                students: Array.isArray(parsed.students) ? parsed.students : [],
+                exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+                questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+                results: Array.isArray(parsed.results) ? parsed.results : [],
+                liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
+                activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : [],
+                maintenance: parsed.maintenance && typeof parsed.maintenance === 'object' ? parsed.maintenance : {}
+            };
+            if (typeof window.applySuperAdminStateToPortal === 'function') {
+                window.applySuperAdminStateToPortal(appState);
             }
+            applyPortalSubtitleUI();
+            updateStudentDbIndicator();
+            refreshStudentLookupIfFilled();
+            populateStudentExamDropdown();
+            checkAdminSessionIntervention();
         }
 
         function loadFromLocalFallback() {
@@ -1095,18 +1173,8 @@
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') {
-                        appState = {
-                            portalSubtitle: parsed.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
-                            students: Array.isArray(parsed.students) ? parsed.students : [],
-                            exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-                            questions: Array.isArray(parsed.questions) ? parsed.questions : [],
-                            results: Array.isArray(parsed.results) ? parsed.results : [],
-                            liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
-                            activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
-                        };
-                        return true;
-                    }
+                    hydrateAppStateFromPayload(parsed);
+                    return true;
                 }
             } catch (e) {}
             return false;
@@ -1123,21 +1191,7 @@
         window.addEventListener('storage', (event) => {
             if (event.key === STORAGE_KEY && event.newValue) {
                 try {
-                    const parsed = JSON.parse(event.newValue);
-                    appState = {
-                        portalSubtitle: parsed.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
-                        students: Array.isArray(parsed.students) ? parsed.students : [],
-                        exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-                        questions: Array.isArray(parsed.questions) ? parsed.questions : [],
-                        results: Array.isArray(parsed.results) ? parsed.results : [],
-                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
-                        activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
-                    };
-                    applyPortalSubtitleUI();
-                    updateStudentDbIndicator();
-                    refreshStudentLookupIfFilled();
-                    populateStudentExamDropdown();
-                    checkAdminSessionIntervention();
+                    hydrateAppStateFromPayload(JSON.parse(event.newValue));
                 } catch (e) {}
             }
         });
@@ -1145,21 +1199,7 @@
         if (broadcastChannel) {
             broadcastChannel.onmessage = (event) => {
                 if (event.data && event.data.type === 'STATE_UPDATED') {
-                    const parsed = event.data.payload;
-                    appState = {
-                        portalSubtitle: parsed.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
-                        students: Array.isArray(parsed.students) ? parsed.students : [],
-                        exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-                        questions: Array.isArray(parsed.questions) ? parsed.questions : [],
-                        results: Array.isArray(parsed.results) ? parsed.results : [],
-                        liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : [],
-                        activeSessions: Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []
-                    };
-                    applyPortalSubtitleUI();
-                    updateStudentDbIndicator();
-                    refreshStudentLookupIfFilled();
-                    populateStudentExamDropdown();
-                    checkAdminSessionIntervention();
+                    hydrateAppStateFromPayload(event.data.payload);
                 }
             };
         }
@@ -1190,21 +1230,10 @@
 
                     if (snapshot.exists()) {
                         const data = snapshot.data();
-                        appState.portalSubtitle = data.portalSubtitle || DEFAULT_PORTAL_SUBTITLE;
-                        appState.students = Array.isArray(data.students) ? data.students : [];
-                        appState.exams = Array.isArray(data.exams) ? data.exams : [];
-                        appState.questions = Array.isArray(data.questions) ? data.questions : [];
-                        appState.results = Array.isArray(data.results) ? data.results : [];
-                        appState.liveSessions = Array.isArray(data.liveSessions) ? data.liveSessions : [];
-                        appState.activeSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+                        hydrateAppStateFromPayload(data);
                         persistLocalAndBroadcast();
-                        applyPortalSubtitleUI();
-                        updateStudentDbIndicator();
-                        refreshStudentLookupIfFilled();
-                        populateStudentExamDropdown();
-                        checkAdminSessionIntervention();
                     }
-                }, (error) => {
+                }, () => {
                     isCloudConnected = false;
                     document.getElementById('syncIndicatorDot').className = "w-2 h-2 rounded-full bg-amber-400";
                     document.getElementById('syncStatusText').textContent = "Offline";
@@ -1259,6 +1288,7 @@
                                 results: [newResultRecord],
                                 liveSessions: [finishedSessionRecord],
                                 activeSessions: [],
+                                maintenance: appState.maintenance || {},
                                 updatedAt: new Date().toISOString()
                             });
                         } else {
@@ -1369,9 +1399,6 @@
             };
         };
 
-        // =====================================================================
-        // PENCARIAN OTOMATIS NISN & PANTAUAN BELUM LOGIN
-        // =====================================================================
         function findStudentByNisn(rawNisn) {
             const cleaned = String(rawNisn || '').replace(/\D/g, '').trim();
             if (!cleaned) return null;
