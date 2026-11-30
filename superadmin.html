@@ -34,6 +34,23 @@
             to { opacity: 1; transform: translateY(0); }
         }
         .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+
+        @keyframes marqueeRun {
+            0%   { transform: translateX(0%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            padding-left: 100%;
+            animation-name: marqueeRun;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+            animation-duration: var(--marquee-speed, 20s);
+        }
+        .animate-marquee:hover {
+            animation-play-state: paused;
+        }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
@@ -84,7 +101,7 @@
                     <i class="fa-solid fa-terminal"></i>
                 </div>
                 <span class="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-slate-800 text-amber-400 border border-slate-700">
-                    v2.6 Maintenance Core
+                    v2.7 Maintenance Core
                 </span>
             </div>
 
@@ -225,42 +242,79 @@
                 </div>
             </div>
 
-            <!-- TOMBOL SIMPAN PENGATURAN MAINTENANCE & BROADCAST -->
-            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4">
-                <div class="flex-1 space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-amber-400 mb-1">
-                            <i class="fa-solid fa-bullhorn mr-1"></i> Pengumuman Berjalan / Banner Darurat (Opsional — Kosongkan untuk mematikan):
-                        </label>
-                        <input type="text" id="globalAnnouncementInput" placeholder="Contoh: Perhatian! Ujian sesi 1 akan dimulai pukul 07.30 WIB. Pastikan koneksi stabil."
-                            class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none">
+            <!-- PENGATURAN PENGUMUMAN BERJALAN / BANNER DARURAT & TOMBOL SIMPAN -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4">
+                <div class="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4">
+                    <div class="flex-1 space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-amber-400 mb-1.5">
+                                <i class="fa-solid fa-bullhorn mr-1"></i> Pengumuman Berjalan / Banner Darurat (Opsional — Kosongkan untuk mematikan):
+                            </label>
+                            <input type="text" id="globalAnnouncementInput" oninput="updateBannerPreview()"
+                                placeholder="Contoh: Perhatian! Ujian sesi 1 akan dimulai pukul 07.30 WIB. Pastikan koneksi stabil."
+                                class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none">
+                        </div>
+
+                        <!-- BARIS OPSI TARGET PORTAL & KECEPATAN TEKS -->
+                        <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+                            <!-- PILIHAN TARGET BANNER DARURAT -->
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span class="text-[11px] font-bold text-slate-400">
+                                    <i class="fa-solid fa-bullseye text-amber-400 mr-1"></i> Tampilkan di:
+                                </span>
+
+                                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-emerald-500/50 cursor-pointer transition select-none">
+                                    <input type="checkbox" id="chkBannerAdmin" checked class="w-3.5 h-3.5 accent-emerald-500 rounded cursor-pointer">
+                                    <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-user-shield text-[11px]"></i> Portal Admin & Wali Kelas
+                                    </span>
+                                </label>
+
+                                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500/50 cursor-pointer transition select-none">
+                                    <input type="checkbox" id="chkBannerStudent" checked class="w-3.5 h-3.5 accent-sky-500 rounded cursor-pointer">
+                                    <span class="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-laptop-file text-[11px]"></i> Portal Ujian Siswa
+                                    </span>
+                                </label>
+                            </div>
+
+                            <!-- PENGATURAN KECEPATAN TEKS BERJALAN -->
+                            <div class="flex flex-wrap items-center gap-2.5 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl">
+                                <span class="text-[11px] font-bold text-slate-400 flex items-center gap-1">
+                                    <i class="fa-solid fa-gauge-high text-amber-400"></i> Kecepatan:
+                                </span>
+
+                                <input type="range" id="bannerSpeedSlider" min="8" max="45" step="1" value="20"
+                                    oninput="handleSpeedChange(this.value)"
+                                    class="w-24 sm:w-28 accent-amber-500 cursor-pointer">
+
+                                <span id="bannerSpeedLabel" class="font-mono text-[11px] font-bold text-amber-300 min-w-[68px] text-center">
+                                    20d (Sedang)
+                                </span>
+
+                                <div class="flex items-center gap-1 border-l border-slate-800 pl-2">
+                                    <button type="button" onclick="setSpeedPreset(32)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 transition">Lambat</button>
+                                    <button type="button" onclick="setSpeedPreset(20)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 transition">Sedang</button>
+                                    <button type="button" onclick="setSpeedPreset(12)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 transition">Cepat</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- PILIHAN TARGET BANNER DARURAT -->
-                    <div class="flex flex-wrap items-center gap-3 pt-0.5">
-                        <span class="text-[11px] font-bold text-slate-400">
-                            <i class="fa-solid fa-bullseye text-amber-400 mr-1"></i> Tampilkan Banner di:
-                        </span>
-
-                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-emerald-500/50 cursor-pointer transition select-none">
-                            <input type="checkbox" id="chkBannerAdmin" checked class="w-3.5 h-3.5 accent-emerald-500 rounded cursor-pointer">
-                            <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-                                <i class="fa-solid fa-user-shield text-[11px]"></i> Portal Admin & Wali Kelas
-                            </span>
-                        </label>
-
-                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500/50 cursor-pointer transition select-none">
-                            <input type="checkbox" id="chkBannerStudent" checked class="w-3.5 h-3.5 accent-sky-500 rounded cursor-pointer">
-                            <span class="text-xs font-semibold text-sky-400 flex items-center gap-1.5">
-                                <i class="fa-solid fa-laptop-file text-[11px]"></i> Portal Ujian Siswa
-                            </span>
-                        </label>
-                    </div>
+                    <button type="button" onclick="saveMaintenanceSettings()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 shrink-0">
+                        <i class="fa-solid fa-floppy-disk"></i> Terapkan Status Maintenance ke Server
+                    </button>
                 </div>
 
-                <button type="button" onclick="saveMaintenanceSettings()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 shrink-0">
-                    <i class="fa-solid fa-floppy-disk"></i> Terapkan Status Maintenance ke Server
-                </button>
+                <!-- LIVE PREVIEW BANNER BERJALAN -->
+                <div id="bannerPreviewBox" class="hidden rounded-xl bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-rose-500/20 border border-amber-500/40 px-3 py-2 overflow-hidden flex items-center gap-2.5">
+                    <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[10px] uppercase shrink-0 flex items-center gap-1">
+                        <i class="fa-solid fa-eye"></i> LIVE PREVIEW
+                    </span>
+                    <div class="overflow-hidden flex-1">
+                        <div id="bannerPreviewText" class="animate-marquee text-xs font-bold text-amber-300" style="--marquee-speed: 20s;"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- 2. INSPEKTOR DATABASE & UTILITAS PEMBERSIHAN -->
@@ -486,6 +540,45 @@
             renderDashboard();
         }
 
+        // Kontrol Kecepatan & Live Preview Banner
+        function getSpeedCategory(sec) {
+            const s = Number(sec);
+            if (s <= 14) return 'Cepat';
+            if (s <= 26) return 'Sedang';
+            return 'Lambat';
+        }
+
+        window.handleSpeedChange = function(val) {
+            const seconds = Math.max(8, Math.min(45, Number(val) || 20));
+            document.getElementById('bannerSpeedLabel').textContent = `${seconds}d (${getSpeedCategory(seconds)})`;
+            const previewText = document.getElementById('bannerPreviewText');
+            if (previewText) {
+                previewText.style.setProperty('--marquee-speed', `${seconds}s`);
+            }
+        };
+
+        window.setSpeedPreset = function(seconds) {
+            const slider = document.getElementById('bannerSpeedSlider');
+            slider.value = seconds;
+            handleSpeedChange(seconds);
+        };
+
+        window.updateBannerPreview = function() {
+            const val = document.getElementById('globalAnnouncementInput').value.trim();
+            const box = document.getElementById('bannerPreviewBox');
+            const txt = document.getElementById('bannerPreviewText');
+            const speed = Number(document.getElementById('bannerSpeedSlider').value) || 20;
+
+            if (val) {
+                box.classList.remove('hidden');
+                txt.textContent = val;
+                txt.style.setProperty('--marquee-speed', `${speed}s`);
+            } else {
+                box.classList.add('hidden');
+                txt.textContent = '';
+            }
+        };
+
         function renderDashboard() {
             const maint = fullServerState.maintenance || {
                 adminMaintenance: false,
@@ -494,7 +587,8 @@
                 studentMessage: 'Portal Ujian Siswa sedang dalam pemeliharaan / persiapan server oleh Panitia CBT UPTD SDN Panyepen 1.',
                 announcement: '',
                 announcementTargetAdmin: true,
-                announcementTargetStudent: true
+                announcementTargetStudent: true,
+                announcementSpeed: 20
             };
 
             const toggleAdmin = document.getElementById('toggleAdminMaint');
@@ -512,10 +606,17 @@
                 document.getElementById('globalAnnouncementInput').value = maint.announcement || '';
             }
 
-            // Sinkronkan checkbox target banner (default true jika properti belum ada di database lama)
+            // Sinkronkan target banner & kecepatan teks
             document.getElementById('chkBannerAdmin').checked = maint.announcementTargetAdmin !== undefined ? !!maint.announcementTargetAdmin : true;
             document.getElementById('chkBannerStudent').checked = maint.announcementTargetStudent !== undefined ? !!maint.announcementTargetStudent : true;
 
+            const savedSpeed = Number(maint.announcementSpeed) || 20;
+            if (document.activeElement !== document.getElementById('bannerSpeedSlider')) {
+                document.getElementById('bannerSpeedSlider').value = savedSpeed;
+                handleSpeedChange(savedSpeed);
+            }
+
+            updateBannerPreview();
             updateMaintenanceVisuals(maint.adminMaintenance, maint.studentMaintenance);
 
             // Statistik DB
@@ -589,6 +690,7 @@
             const announcement = document.getElementById('globalAnnouncementInput').value.trim();
             const announcementTargetAdmin = document.getElementById('chkBannerAdmin').checked;
             const announcementTargetStudent = document.getElementById('chkBannerStudent').checked;
+            const announcementSpeed = Number(document.getElementById('bannerSpeedSlider').value) || 20;
 
             if (announcement && !announcementTargetAdmin && !announcementTargetStudent) {
                 showToast('Pilih minimal satu portal tujuan untuk menampilkan Banner Darurat!', 'warning');
@@ -604,7 +706,8 @@
                     studentMessage: studentMessage || 'Portal Ujian Siswa sedang dalam pemeliharaan sistem.',
                     announcement,
                     announcementTargetAdmin,
-                    announcementTargetStudent
+                    announcementTargetStudent,
+                    announcementSpeed
                 };
             });
 
