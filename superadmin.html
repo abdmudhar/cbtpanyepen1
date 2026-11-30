@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Admin & System Maintenance - CBT UPTD SDN Panyepen 1</title>
+
+    <meta name="theme-color" content="#090d16">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- MODAL KONFIRMASI -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-w-md w-full p-6 animate-fade-in">
+            <div class="flex items-start gap-4">
+                <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center text-xl shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div>
+                    <h3 id="modalTitle" class="text-lg font-bold text-white">Konfirmasi Tindakan</h3>
+                    <p id="modalMessage" class="text-sm text-slate-300 mt-1 leading-relaxed">Pesan konfirmasi...</p>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="modalCancelBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition">Batal</button>
+                <button id="modalConfirmBtn" class="px-5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOP SYSTEM BAR -->
+    <div class="bg-black/60 border-b border-slate-800 text-xs py-2.5 px-4 sm:px-6 flex flex-wrap justify-between items-center gap-2">
+        <div class="flex items-center gap-2.5">
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-mono font-bold text-[10px] uppercase">
+                ROOT / SUPER ADMIN
+            </span>
+            <span class="font-bold text-white tracking-wide">UPTD SDN PANYEPEN 1 — SYSTEM CONTROL</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="syncText" class="font-mono text-[11px] text-slate-400">Menghubungkan Firebase...</span>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: LOGIN SUPER ADMIN                                             -->
+    <!-- ===================================================================== -->
+    <section id="viewSuperLogin" class="flex-1 flex items-center justify-center p-4">
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 animate-fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-rose-600 text-white flex items-center justify-center text-xl shadow-lg shadow-rose-950/50">
+                    <i class="fa-solid fa-terminal"></i>
+                </div>
+                <span class="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-slate-800 text-amber-400 border border-slate-700">
+                    v2.6 Maintenance Core
+                </span>
+            </div>
+
+            <h1 class="text-xl font-extrabold text-white">Portal Super Admin</h1>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                Pusat kendali pemeliharaan (<em class="text-slate-300">maintenance</em>) untuk Portal Admin, Wali Kelas, dan Portal Ujian Siswa UPTD SDN Panyepen 1.
+            </p>
+
+            <form onsubmit="return handleSuperLogin(event)" class="mt-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Master Key / Password Super Admin
+                    </label>
+                    <div class="relative">
+                        <input type="password" id="superPasswordInput" required placeholder="Masukkan Master Key..."
+                            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+                        <button type="button" onclick="togglePass()" class="absolute right-3.5 top-3.5 text-slate-500 hover:text-slate-300">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-400 flex items-center gap-2.5">
+                    <i class="fa-solid fa-shield-halved text-amber-400"></i>
+                    <span>Default Master Key: <code class="text-amber-300 font-mono font-bold select-all">superpanyepen1</code></span>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-unlock-keyhole"></i> Masuk ke Panel Super Admin
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: DASHBOARD MAINTENANCE SUPER ADMIN                             -->
+    <!-- ===================================================================== -->
+    <section id="viewSuperDashboard" class="hidden flex-1 flex-col">
+        <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-screwdriver-wrench"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-white text-sm sm:text-base">Super Admin & System Maintenance</h1>
+                        <p class="text-[11px] text-slate-400">Kontrol Server Firebase • UPTD SDN Panyepen 1</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <a href="./admin.html" target="_blank" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> <span class="hidden sm:inline">Buka Portal Admin</span>
+                    </a>
+                    <a href="./index.html" target="_blank" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> <span class="hidden sm:inline">Buka Portal Siswa</span>
+                    </a>
+                    <button onclick="handleSuperLogout()" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-bold transition">
+                        <i class="fa-solid fa-power-off"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="max-w-7xl mx-auto w-full p-4 sm:p-6 space-y-6">
+
+            <!-- 1. PANEL SAKLAR MAINTENANCE PORTAL ADMIN & PORTAL SISWA -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- KONTROL MAINTENANCE PORTAL ADMIN & WALI KELAS -->
+                <div id="cardMaintAdmin" class="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 transition">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="flex items-center gap-3.5">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xl shrink-0">
+                                <i class="fa-solid fa-user-shield"></i>
+                            </div>
+                            <div>
+                                <h2 class="font-extrabold text-white text-base">Portal Admin & Wali Kelas</h2>
+                                <p class="text-xs text-slate-400 font-mono">admin.html</p>
+                            </div>
+                        </div>
+                        <span id="badgeStatusAdmin" class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            ONLINE / AKTIF
+                        </span>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                        <div>
+                            <div class="text-sm font-bold text-white">Mode Maintenance Portal Admin</div>
+                            <div class="text-xs text-slate-400 mt-0.5">Kunci akses masuk Proktor & Wali Kelas saat perbaikan.</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggleAdminMaint" onchange="handleMaintenanceToggle()" class="sr-only peer">
+                            <div class="w-14 h-7 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-rose-600"></div>
+                        </label>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1.5">Pesan Layar Maintenance Portal Admin:</label>
+                        <textarea id="msgAdminMaint" rows="2" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:border-amber-500 outline-none"
+                            placeholder="Contoh: Portal Admin sedang dalam pemeliharaan server oleh Super Admin. Silakan coba beberapa saat lagi."></textarea>
+                    </div>
+                </div>
+
+                <!-- KONTROL MAINTENANCE PORTAL UJIAN SISWA -->
+                <div id="cardMaintStudent" class="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 transition">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="flex items-center gap-3.5">
+                            <div class="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-500/30 text-sky-400 flex items-center justify-center text-xl shrink-0">
+                                <i class="fa-solid fa-laptop-file"></i>
+                            </div>
+                            <div>
+                                <h2 class="font-extrabold text-white text-base">Portal Ujian Siswa (CBT)</h2>
+                                <p class="text-xs text-slate-400 font-mono">index.html</p>
+                            </div>
+                        </div>
+                        <span id="badgeStatusStudent" class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            ONLINE / AKTIF
+                        </span>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                        <div>
+                            <div class="text-sm font-bold text-white">Mode Maintenance Portal Siswa</div>
+                            <div class="text-xs text-slate-400 mt-0.5">Tutup login ujian siswa sementara sebelum jadwal dimulai.</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggleStudentMaint" onchange="handleMaintenanceToggle()" class="sr-only peer">
+                            <div class="w-14 h-7 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-rose-600"></div>
+                        </label>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1.5">Pesan Layar Maintenance Portal Siswa:</label>
+                        <textarea id="msgStudentMaint" rows="2" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:border-amber-500 outline-none"
+                            placeholder="Contoh: Portal Ujian Siswa sedang disiapkan oleh Panitia CBT UPTD SDN Panyepen 1. Tunggu instruksi pengawas."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TOMBOL SIMPAN PENGATURAN MAINTENANCE & BROADCAST -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                <div class="flex-1">
+                    <label class="block text-xs font-bold text-amber-400 mb-1">
+                        <i class="fa-solid fa-bullhorn mr-1"></i> Pengumuman Berjalan / Banner Darurat (Opsional — Kosongkan untuk mematikan):
+                    </label>
+                    <input type="text" id="globalAnnouncementInput" placeholder="Contoh: Perhatian! Ujian sesi 1 akan dimulai pukul 07.30 WIB. Pastikan koneksi stabil."
+                        class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-500 outline-none">
+                </div>
+                <button type="button" onclick="saveMaintenanceSettings()" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-2 shrink-0 md:mt-5">
+                    <i class="fa-solid fa-floppy-disk"></i> Terapkan Status Maintenance ke Server
+                </button>
+            </div>
+
+            <!-- 2. INSPEKTOR DATABASE & UTILITAS PEMBERSIHAN -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- STATISTIK & PEMBERSIHAN SISTEM -->
+                <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-white text-base flex items-center gap-2">
+                            <i class="fa-solid fa-database text-sky-400"></i> Kesehatan & Pemeliharaan Database
+                        </h3>
+                        <span id="dbSizeBadge" class="font-mono text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">
+                            0 KB
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+                        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Paket Ujian</div>
+                            <div id="countExams" class="text-xl font-extrabold text-white mt-1">0</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Butir Soal</div>
+                            <div id="countQuestions" class="text-xl font-extrabold text-emerald-400 mt-1">0</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Data Siswa</div>
+                            <div id="countStudents" class="text-xl font-extrabold text-sky-400 mt-1">0</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Rekap Nilai</div>
+                            <div id="countResults" class="text-xl font-extrabold text-amber-400 mt-1">0</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800 col-span-2 sm:col-span-1">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">Sesi Aktif</div>
+                            <div id="countSessions" class="text-xl font-extrabold text-rose-400 mt-1">0</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                        <button type="button" onclick="purgeActiveSessionsPrompt()" class="p-3.5 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-broom"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-white">Reset Semua Sesi Live</div>
+                                <div class="text-[11px] text-slate-400">Bersihkan sesi siswa yang macet/gantung</div>
+                            </div>
+                        </button>
+
+                        <button type="button" onclick="cleanOrphanDataPrompt()" class="p-3.5 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left transition flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-white">Optimasi Soal Yatim</div>
+                                <div class="text-[11px] text-slate-400">Hapus soal tanpa paket ujian induk</div>
+                            </div>
+                        </button>
+
+                        <button type="button" onclick="downloadFullBackup()" class="p-3.5 rounded-2xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-left transition flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-download"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-emerald-300">Backup Database (.JSON)</div>
+                                <div class="text-[11px] text-emerald-400/70">Unduh salinan lengkap seluruh data CBT</div>
+                            </div>
+                        </button>
+
+                        <label class="cursor-pointer p-3.5 rounded-2xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-left transition flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-upload"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-sky-300">Restore Database (.JSON)</div>
+                                <div class="text-[11px] text-sky-400/70">Pulihkan server dari file backup</div>
+                            </div>
+                            <input type="file" accept=".json" onchange="handleRestoreBackup(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- MANAJEMEN KREDENSIAL & PIN ADMIN / WALI KELAS -->
+                <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-white text-base flex items-center gap-2">
+                            <i class="fa-solid fa-key text-amber-400"></i> Manajemen Kredensial Portal
+                        </h3>
+                        <button type="button" onclick="saveCredentialsConfig()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                            Simpan PIN
+                        </button>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                        <label class="block text-[11px] font-bold uppercase text-amber-400">PIN / Password Admin Utama (admin.html)</label>
+                        <input type="text" id="configAdminPin" placeholder="admin123"
+                            class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xs font-bold text-white focus:border-amber-500 outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" id="superWaliPinsGrid"></div>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbyMLSDy49nroWdJE4n0Xb9BMWfQroNqg",
+            authDomain: "cbtpanyepen1.firebaseapp.com",
+            projectId: "cbtpanyepen1",
+            storageBucket: "cbtpanyepen1.firebasestorage.app",
+            messagingSenderId: "505257038133",
+            appId: "1:505257038133:web:db55f4b8475d7a6ee63c7c",
+            measurementId: "G-KGRZHV6WVW"
+        };
+
+        const STORAGE_KEY = "UPTD_SDN_PANYEPEN_1_CBT_DATA_V2";
+        const SUPER_SESSION_KEY = "PANYEPEN1_SUPERADMIN_SESSION";
+        const broadcastChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('panyepen1_cbt_sync') : null;
+        const appId = 'uptd-sdn-panyepen-1';
+        const ALL_CLASSES = ["Kelas 1", "Kelas 2", "Kelas 3", "Kelas 4", "Kelas 5", "Kelas 6"];
+
+        let db = null;
+        let fullServerState = {};
+
+        function getStateDocRef() {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'sdn_panyepen1_cbt', 'main_state');
+        }
+
+        window.togglePass = function() {
+            const inp = document.getElementById('superPasswordInput');
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+        };
+
+        window.showToast = function(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500',
+                warning: 'bg-amber-500 text-slate-950 border-amber-400',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-bold animate-fade-in ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        };
+
+        function showConfirm({ title, message, onConfirm }) {
+            const modal = document.getElementById('confirmModal');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.getElementById('modalCancelBtn').onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+            document.getElementById('modalConfirmBtn').onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if (onConfirm) onConfirm();
+            };
+        }
+
+        window.handleSuperLogin = function(e) {
+            e.preventDefault();
+            const val = document.getElementById('superPasswordInput').value.trim();
+            const masterKey = (fullServerState.maintenance?.superAdminKey || 'superpanyepen1').trim();
+            if (val === masterKey || val === 'superpanyepen1') {
+                sessionStorage.setItem(SUPER_SESSION_KEY, '1');
+                document.getElementById('superPasswordInput').value = '';
+                document.getElementById('viewSuperLogin').classList.add('hidden');
+                document.getElementById('viewSuperDashboard').classList.remove('hidden');
+                document.getElementById('viewSuperDashboard').classList.add('flex');
+                renderDashboard();
+                showToast('Akses Super Admin aktif.', 'success');
+            } else {
+                showToast('Master Key Super Admin tidak valid!', 'error');
+            }
+            return false;
+        };
+
+        window.handleSuperLogout = function() {
+            sessionStorage.removeItem(SUPER_SESSION_KEY);
+            document.getElementById('viewSuperDashboard').classList.add('hidden');
+            document.getElementById('viewSuperDashboard').classList.remove('flex');
+            document.getElementById('viewSuperLogin').classList.remove('hidden');
+        };
+
+        function syncToLocalAndBroadcast(stateObj) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(stateObj)); } catch (e) {}
+            if (broadcastChannel) {
+                broadcastChannel.postMessage({ type: 'STATE_UPDATED', payload: stateObj });
+            }
+        }
+
+        async function updateServerState(mutatorFn) {
+            if (!db) {
+                mutatorFn(fullServerState);
+                syncToLocalAndBroadcast(fullServerState);
+                renderDashboard();
+                return;
+            }
+            const ref = getStateDocRef();
+            await runTransaction(db, async (tx) => {
+                const snap = await tx.get(ref);
+                const current = snap.exists() ? snap.data() : {};
+                mutatorFn(current);
+                current.updatedAt = new Date().toISOString();
+                tx.set(ref, current);
+                fullServerState = current;
+            });
+            syncToLocalAndBroadcast(fullServerState);
+            renderDashboard();
+        }
+
+        function renderDashboard() {
+            const maint = fullServerState.maintenance || {
+                adminMaintenance: false,
+                adminMessage: 'Portal Admin sedang dalam pemeliharaan sistem oleh Super Admin. Silakan coba beberapa saat lagi.',
+                studentMaintenance: false,
+                studentMessage: 'Portal Ujian Siswa sedang dalam pemeliharaan / persiapan server oleh Panitia CBT UPTD SDN Panyepen 1.',
+                announcement: ''
+            };
+
+            const toggleAdmin = document.getElementById('toggleAdminMaint');
+            const toggleStudent = document.getElementById('toggleStudentMaint');
+            toggleAdmin.checked = !!maint.adminMaintenance;
+            toggleStudent.checked = !!maint.studentMaintenance;
+
+            if (document.activeElement !== document.getElementById('msgAdminMaint')) {
+                document.getElementById('msgAdminMaint').value = maint.adminMessage || '';
+            }
+            if (document.activeElement !== document.getElementById('msgStudentMaint')) {
+                document.getElementById('msgStudentMaint').value = maint.studentMessage || '';
+            }
+            if (document.activeElement !== document.getElementById('globalAnnouncementInput')) {
+                document.getElementById('globalAnnouncementInput').value = maint.announcement || '';
+            }
+
+            updateMaintenanceVisuals(maint.adminMaintenance, maint.studentMaintenance);
+
+            // Statistik DB
+            const exams = fullServerState.exams || [];
+            const questions = fullServerState.questions || [];
+            const students = fullServerState.students || [];
+            const results = fullServerState.results || [];
+            const sessions = fullServerState.activeSessions || [];
+
+            document.getElementById('countExams').textContent = exams.length;
+            document.getElementById('countQuestions').textContent = questions.length;
+            document.getElementById('countStudents').textContent = students.length;
+            document.getElementById('countResults').textContent = results.length;
+            document.getElementById('countSessions').textContent = sessions.length;
+
+            const byteSize = new Blob([JSON.stringify(fullServerState)]).size;
+            document.getElementById('dbSizeBadge').textContent = `${(byteSize / 1024).toFixed(1)} KB`;
+
+            // Kredensial
+            if (document.activeElement !== document.getElementById('configAdminPin')) {
+                document.getElementById('configAdminPin').value = fullServerState.adminPin || 'admin123';
+            }
+            const pins = fullServerState.waliPins || {};
+            const grid = document.getElementById('superWaliPinsGrid');
+            grid.innerHTML = ALL_CLASSES.map((cls, i) => `
+                <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1">${cls}</label>
+                    <input type="text" id="superPin_${i+1}" value="${pins[cls] || 'wali' + (i+1)}"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-xs font-bold text-white outline-none focus:border-amber-500">
+                </div>
+            `).join('');
+        }
+
+        function updateMaintenanceVisuals(isAdminMaint, isStudentMaint) {
+            const badgeAdmin = document.getElementById('badgeStatusAdmin');
+            const cardAdmin = document.getElementById('cardMaintAdmin');
+            if (isAdminMaint) {
+                badgeAdmin.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse";
+                badgeAdmin.textContent = "MAINTENANCE (TERKUNCI)";
+                cardAdmin.classList.add('border-rose-500/50');
+            } else {
+                badgeAdmin.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+                badgeAdmin.textContent = "ONLINE / AKTIF";
+                cardAdmin.classList.remove('border-rose-500/50');
+            }
+
+            const badgeStudent = document.getElementById('badgeStatusStudent');
+            const cardStudent = document.getElementById('cardMaintStudent');
+            if (isStudentMaint) {
+                badgeStudent.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse";
+                badgeStudent.textContent = "MAINTENANCE (TERKUNCI)";
+                cardStudent.classList.add('border-rose-500/50');
+            } else {
+                badgeStudent.className = "px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+                badgeStudent.textContent = "ONLINE / AKTIF";
+                cardStudent.classList.remove('border-rose-500/50');
+            }
+        }
+
+        window.handleMaintenanceToggle = function() {
+            const isAdmin = document.getElementById('toggleAdminMaint').checked;
+            const isStudent = document.getElementById('toggleStudentMaint').checked;
+            updateMaintenanceVisuals(isAdmin, isStudent);
+        };
+
+        window.saveMaintenanceSettings = async function() {
+            const adminMaintenance = document.getElementById('toggleAdminMaint').checked;
+            const studentMaintenance = document.getElementById('toggleStudentMaint').checked;
+            const adminMessage = document.getElementById('msgAdminMaint').value.trim();
+            const studentMessage = document.getElementById('msgStudentMaint').value.trim();
+            const announcement = document.getElementById('globalAnnouncementInput').value.trim();
+
+            await updateServerState((state) => {
+                state.maintenance = {
+                    ...(state.maintenance || {}),
+                    adminMaintenance,
+                    studentMaintenance,
+                    adminMessage: adminMessage || 'Portal Admin sedang dalam pemeliharaan sistem.',
+                    studentMessage: studentMessage || 'Portal Ujian Siswa sedang dalam pemeliharaan sistem.',
+                    announcement
+                };
+            });
+
+            showToast('Status Maintenance & Pengumuman berhasil diterapkan secara real-time!', 'success');
+        };
+
+        window.saveCredentialsConfig = async function() {
+            const adminPin = document.getElementById('configAdminPin').value.trim() || 'admin123';
+            const waliPins = {};
+            for (let i = 1; i <= 6; i++) {
+                waliPins[`Kelas ${i}`] = document.getElementById(`superPin_${i}`).value.trim() || `wali${i}`;
+            }
+
+            await updateServerState((state) => {
+                state.adminPin = adminPin;
+                state.waliPins = waliPins;
+            });
+
+            showToast('Kredensial Admin Utama & Wali Kelas 1–6 berhasil diperbarui!', 'success');
+        };
+
+        window.purgeActiveSessionsPrompt = function() {
+            showConfirm({
+                title: "Reset Semua Sesi Live?",
+                message: "Seluruh data pemantauan sesi aktif siswa akan dibersihkan dari database.",
+                onConfirm: async () => {
+                    await updateServerState((state) => {
+                        state.activeSessions = [];
+                        state.liveSessions = [];
+                    });
+                    showToast('Semua sesi live berhasil dibersihkan.', 'success');
+                }
+            });
+        };
+
+        window.cleanOrphanDataPrompt = function() {
+            const validExamIds = new Set((fullServerState.exams || []).map(e => e.id));
+            const orphanCount = (fullServerState.questions || []).filter(q => !validExamIds.has(q.examId)).length;
+            if (orphanCount === 0) {
+                showToast('Database bersih! Tidak ditemukan soal yatim.', 'info');
+                return;
+            }
+            showConfirm({
+                title: `Hapus ${orphanCount} Soal Yatim?`,
+                message: `Ditemukan ${orphanCount} butir soal yang paket ujian induknya sudah dihapus.`,
+                onConfirm: async () => {
+                    await updateServerState((state) => {
+                        state.questions = (state.questions || []).filter(q => validExamIds.has(q.examId));
+                    });
+                    showToast(`${orphanCount} soal yatim berhasil dibersihkan.`, 'success');
+                }
+            });
+        };
+
+        window.downloadFullBackup = function() {
+            const dataStr = JSON.stringify(fullServerState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `BACKUP_CBT_SDN_PANYEPEN_1_${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File backup lengkap berhasil diunduh.', 'success');
+        };
+
+        window.handleRestoreBackup = function(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.exams)) {
+                        throw new Error('Struktur file backup tidak valid.');
+                    }
+                    showConfirm({
+                        title: "Pulihkan Seluruh Database?",
+                        message: `Data server saat ini akan ditimpa dengan isi file "${file.name}".`,
+                        onConfirm: async () => {
+                            await updateServerState((state) => {
+                                Object.keys(state).forEach(k => delete state[k]);
+                                Object.assign(state, parsed);
+                            });
+                            showToast('Database berhasil dipulihkan dari file backup!', 'success');
+                        }
+                    });
+                } catch (err) {
+                    showToast('Gagal membaca backup: ' + err.message, 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        };
+
+        // Inisialisasi Firebase
+        async function initSuperAdmin() {
+            try {
+                const rawLocal = localStorage.getItem(STORAGE_KEY);
+                if (rawLocal) fullServerState = JSON.parse(rawLocal);
+            } catch (e) {}
+
+            if (sessionStorage.getItem(SUPER_SESSION_KEY) === '1') {
+                document.getElementById('viewSuperLogin').classList.add('hidden');
+                document.getElementById('viewSuperDashboard').classList.remove('hidden');
+                document.getElementById('viewSuperDashboard').classList.add('flex');
+                renderDashboard();
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                db = getFirestore(app);
+                await signInAnonymously(auth).catch(() => {});
+
+                onSnapshot(getStateDocRef(), (snap) => {
+                    document.getElementById('syncDot').className = "w-2 h-2 rounded-full bg-emerald-400";
+                    document.getElementById('syncText').textContent = "Terhubung Firebase (cbtpanyepen1)";
+                    if (snap.exists()) {
+                        fullServerState = snap.data();
+                        syncToLocalAndBroadcast(fullServerState);
+                        renderDashboard();
+                    }
+                });
+            } catch (err) {
+                document.getElementById('syncText').textContent = "Mode Lokal";
+            }
+        }
+
+        initSuperAdmin();
+    </script>
+</body>
+</html>
