@@ -69,6 +69,23 @@
             animation: fadeIn 0.25s ease-out forwards;
         }
 
+        @keyframes marqueeRun {
+            0%   { transform: translateX(0%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            padding-left: 100%;
+            animation-name: marqueeRun;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+            animation-duration: var(--marquee-speed, 20s);
+        }
+        .animate-marquee:hover {
+            animation-play-state: paused;
+        }
+
         /* Aturan Khusus Cetak Kartu Ujian */
 /* Aturan Khusus Cetak Kartu Ujian */
         @media print {
@@ -186,11 +203,15 @@
         </div>
     </div>
 
-    <!-- BANNER PENGUMUMAN DARURAT DARI SUPER ADMIN -->
-    <div id="globalAnnouncementBanner" class="hidden bg-amber-400 text-slate-950 text-xs py-2 px-4 font-bold border-b border-amber-500">
-        <div class="max-w-7xl mx-auto flex items-center justify-center gap-2 text-center">
-            <i class="fa-solid fa-bullhorn text-rose-700 animate-bounce shrink-0"></i>
-            <span id="globalAnnouncementText"></span>
+    <!-- BANNER PENGUMUMAN BERJALAN / DARURAT DARI SUPER ADMIN -->
+    <div id="globalAnnouncementBanner" class="hidden bg-gradient-to-r from-amber-400 via-amber-300 to-amber-400 text-slate-950 text-xs py-2 px-3 sm:px-4 font-bold border-b border-amber-500 shadow-sm overflow-hidden">
+        <div class="max-w-7xl mx-auto flex items-center gap-2.5">
+            <span class="px-2 py-0.5 rounded-md bg-rose-700 text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0 flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-bullhorn animate-bounce"></i> INFO PENTING
+            </span>
+            <div class="overflow-hidden flex-1">
+                <div id="globalAnnouncementText" class="animate-marquee text-xs font-extrabold text-slate-950" style="--marquee-speed: 20s;"></div>
+            </div>
         </div>
     </div>
 
@@ -1470,7 +1491,10 @@
             adminMessage: "Portal Admin sedang dalam pemeliharaan sistem oleh Super Admin. Silakan coba beberapa saat lagi.",
             studentMaintenance: false,
             studentMessage: "Portal Ujian Siswa sedang dalam pemeliharaan / persiapan server oleh Panitia CBT UPTD SDN Panyepen 1.",
-            announcement: ""
+            announcement: "",
+            announcementTargetAdmin: true,
+            announcementTargetStudent: true,
+            announcementSpeed: 20
         };
 
         // =====================================================================
@@ -1624,16 +1648,20 @@
         function applyMaintenanceAndAnnouncementState() {
             const maint = normalizeMaintenance(appState.maintenance);
 
-            // 1. Banner Pengumuman Global dari Super Admin
+            // 1. Banner Pengumuman Berjalan / Darurat dari Super Admin
             const banner = document.getElementById('globalAnnouncementBanner');
             const bannerText = document.getElementById('globalAnnouncementText');
             if (banner && bannerText) {
                 const msg = (maint.announcement || '').trim();
-                if (msg) {
+                const showOnAdmin = maint.announcementTargetAdmin !== undefined ? !!maint.announcementTargetAdmin : true;
+                const speedSec = Math.max(8, Math.min(45, Number(maint.announcementSpeed) || 20));
+                if (msg && showOnAdmin) {
                     bannerText.textContent = msg;
+                    bannerText.style.setProperty('--marquee-speed', `${speedSec}s`);
                     banner.classList.remove('hidden');
                 } else {
                     banner.classList.add('hidden');
+                    bannerText.textContent = '';
                 }
             }
 
