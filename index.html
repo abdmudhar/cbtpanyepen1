@@ -16,8 +16,8 @@
     
     <!-- Dynamic PWA Manifest & Icons -->
     <link id="pwaManifestLink" rel="manifest">
-    <link id="appleTouchIcon" rel="apple-touch-icon">
-    <link id="faviconIcon" rel="icon" type="image/svg+xml">
+    <link id="appleTouchIcon" rel="apple-touch-icon" href="logopanyepen1.jpeg">
+    <link id="faviconIcon" rel="icon" type="image/jpeg" href="logopanyepen1.jpeg">
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -41,9 +41,6 @@
                 <circle cx="409" cy="332" r="20" fill="#fbbf24"/>
             </svg>`;
             const encodedSvg = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgIcon);
-
-            document.getElementById('appleTouchIcon').href = encodedSvg;
-            document.getElementById('faviconIcon').href = encodedSvg;
 
             const manifest = {
                 name: "CBT SAS - UPTD SDN Panyepen 1",
@@ -200,9 +197,12 @@
     <!-- TOP NAVIGATION BAR -->
     <nav class="bg-indigo-950 text-white text-[11px] sm:text-xs py-2.5 px-4 sm:px-8 flex justify-between items-center shadow-md shrink-0 sticky top-0 z-20">
         <div class="flex items-center gap-2.5 truncate">
-            <span class="w-7 h-7 rounded-xl bg-gradient-to-tr from-indigo-500 to-sky-400 text-white flex items-center justify-center text-xs shrink-0 shadow-sm">
-                <i class="fa-solid fa-building-columns"></i>
-            </span>
+            <div class="w-8 h-8 rounded-xl bg-white p-0.5 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+                <img src="logopanyepen1.jpeg" alt="Logo UPTD SDN Panyepen 1"
+                    onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                    class="w-full h-full object-contain">
+                <i class="fa-solid fa-building-columns text-indigo-700 text-xs hidden"></i>
+            </div>
             <div class="truncate">
                 <span class="font-extrabold tracking-wide text-white block sm:inline">UPTD SDN PANYEPEN 1</span>
                 <span class="hidden sm:inline-block ml-2 px-2 py-0.5 rounded-md bg-white/10 text-sky-300 font-semibold text-[10px]">CBT SAS DIGITAL</span>
@@ -258,19 +258,23 @@
                         <div class="absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-sky-400/10 pointer-events-none"></div>
                         <div class="absolute -left-8 top-12 w-28 h-28 rounded-full bg-indigo-400/10 pointer-events-none"></div>
 
-                        <div class="relative z-10">
-                            <div class="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 flex items-center justify-center text-2xl text-amber-300 mb-5 shadow-inner">
-                                <i class="fa-solid fa-laptop-file"></i>
+                        <div class="relative z-10 flex flex-col items-center text-center md:items-start md:text-left">
+                            <!-- LOGO SEKOLAH DIPERBESAR -->
+                            <div class="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl bg-white p-1.5 border-4 border-white/25 flex items-center justify-center mb-5 shadow-xl overflow-hidden">
+                                <img src="logopanyepen1.jpeg" alt="Logo UPTD SDN Panyepen 1"
+                                    onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                                    class="w-full h-full object-contain">
+                                <i class="fa-solid fa-laptop-file text-4xl text-indigo-800 hidden"></i>
                             </div>
-                            <span id="studentPortalSubtitle" class="inline-block px-3 py-1 rounded-full bg-sky-400/20 border border-sky-300/30 text-sky-200 text-[11px] font-bold mb-3">
-                                Semester 1 Tahun Pelajaran 2026 - 2027
-                            </span>
                             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-white">
                                 Portal Ujian Siswa
                             </h1>
-                            <p class="text-indigo-200 text-sm font-semibold mt-1">
+                            <p class="text-indigo-200 text-sm sm:text-base font-bold mt-1">
                                 UPTD SDN Panyepen 1
                             </p>
+                            <span id="studentPortalSubtitle" class="inline-block px-3.5 py-1 rounded-full bg-sky-400/20 border border-sky-300/30 text-sky-200 text-[11px] font-bold mt-3">
+                                Semester 1 Tahun Pelajaran 2026 - 2027
+                            </span>
                         </div>
 
                         <div class="mt-6 pt-5 border-t border-white/15 relative z-10 hidden md:block space-y-2.5 text-xs text-indigo-100">
