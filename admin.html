@@ -1571,7 +1571,7 @@
             const examId = String(raw.examId || raw.paketId || '').trim();
             const examObj = (appState.exams || []).find(e => e.id === examId);
             const className = normalizeClassLabel(raw.className || raw.kelas || '') || examObj?.className || 'Kelas 1';
-            const sessionId = String(raw.sessionId || fallbackId || `${nisn}_${examId}`);
+            const sessionId = String(raw.sessionId || raw.sessionKey || fallbackId || `${nisn}_${examId}`);
 
             return {
                 ...raw,
@@ -1581,13 +1581,13 @@
                 className,
                 examId,
                 subject: String(raw.subject || raw.mapel || examObj?.subject || 'Ujian CBT').trim(),
-                status: raw.status === 'finished' ? 'finished' : 'working',
+                status: (raw.status === 'finished' || raw.status === 'selesai') ? 'finished' : 'working',
                 answeredCount: Number(raw.answeredCount ?? raw.terjawab ?? 0),
                 totalQuestions: Number(raw.totalQuestions ?? raw.jumlahSoal ?? 0),
-                currentQuestionNumber: Number(raw.currentQuestionNumber ?? raw.nomorSoal ?? 1),
+                currentQuestionNumber: Number(raw.currentQuestionNumber ?? raw.currentQuestion ?? raw.nomorSoal ?? 1),
                 remainingSeconds: raw.remainingSeconds ?? raw.sisaWaktu ?? null,
-                tabSwitches: Number(raw.tabSwitches ?? raw.pelanggaran ?? 0),
-                startedAt: raw.startedAt || raw.waktuMulai || '-',
+                tabSwitches: Number(raw.tabSwitches ?? raw.violations ?? raw.tabWarnings ?? raw.pelanggaran ?? 0),
+                startedAt: raw.startedAt || raw.waktuMulai || raw.updatedAtText || '-',
                 updatedAt: raw.updatedAt || new Date().toISOString()
             };
         }
@@ -1861,7 +1861,10 @@
         function hydrateStateFromObject(parsed) {
             if (!parsed || typeof parsed !== 'object') return false;
             const incomingResults = Array.isArray(parsed.results) ? parsed.results : [];
-            const incomingSessions = Array.isArray(parsed.activeSessions) ? parsed.activeSessions : [];
+            const incomingSessions = [
+                ...(Array.isArray(parsed.activeSessions) ? parsed.activeSessions : []),
+                ...(Array.isArray(parsed.liveSessions) ? parsed.liveSessions.filter(s => s && s.status !== 'selesai' && s.examId) : [])
+            ];
             appState = {
                 portalSubtitle: parsed.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
                 adminPin: parsed.adminPin || "admin123",
@@ -1963,7 +1966,11 @@
                         appState.students = Array.isArray(data.students) ? data.students : [];
 
                         mainDocResults = Array.isArray(data.results) ? data.results : [];
-                        mainDocSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+                        const docActive = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+                        const docLiveWorking = Array.isArray(data.liveSessions)
+                            ? data.liveSessions.filter(s => s && s.status !== 'selesai' && s.examId)
+                            : [];
+                        mainDocSessions = mergeUniqueSessions(docActive, docLiveWorking);
                         rebuildCombinedResultsAndSessions();
 
                         persistLocalAndBroadcast();
@@ -2043,10 +2050,10 @@
                             const mergedResults = window._isClearingResults
                                 ? [...appState.results]
                                 : mergeUniqueResults(serverResults, subCollectionResults, appState.results);
-                            appState.results = mergedResults;
-                            mainDocResults = mergedResults;
-
-                            const serverSessions = Array.isArray(serverData.activeSessions) ? serverData.activeSessions : [];
+                            const serverSessions = [
+                                ...(Array.isArray(serverData.activeSessions) ? serverData.activeSessions : []),
+                                ...(Array.isArray(serverData.liveSessions) ? serverData.liveSessions.filter(s => s && s.status !== 'selesai' && s.examId) : [])
+                            ];
                             let mergedSessions = window._isModifyingSessions
                                 ? [...appState.activeSessions]
                                 : mergeUniqueSessions(serverSessions, subCollectionSessions, appState.activeSessions);
@@ -4606,10 +4613,10 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
                     className: r.className,
                     examId: r.examId || '',
                     subject: r.subject,
-                    answeredCount: Number(r.totalQuestions) || 0,
+                    correctCount: Number(r.totalQuestions) || 0,
                     totalQuestions: Number(r.totalQuestions) || 0,
                     score: Number(r.score) || 0,
-                    tabSwitches: Number(r.tabSwitches) || 0,
+                    tabSwitches: Number(r.tabSwitches ?? r.violations ?? 0),
                     submittedAt: r.submittedAt || '-'
                 });
             });
