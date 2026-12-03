@@ -665,6 +665,15 @@
                 </div>
 
                 <div class="p-5 sm:p-7 text-center">
+                    <!-- Indikator Status Pengiriman ke Server Admin -->
+                    <div id="resSyncStatusBox" class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-spinner fa-spin text-amber-600"></i>
+                        <span id="resSyncStatusText">Mengirim nilai ke server Admin...</span>
+                    </div>
+                    <button id="btnManualRetrySync" onclick="flushPendingResultsQueue(true)" class="hidden w-full mb-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow-sm transition items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-rotate-right"></i> Kirim Ulang Sekarang
+                    </button>
+
                     <div id="resScoreCard" class="mb-5 p-5 rounded-3xl bg-indigo-950 text-white shadow-lg relative overflow-hidden">
                         <span class="text-[10px] uppercase tracking-widest text-sky-400 font-extrabold">Perolehan Nilai Akhir</span>
                         <div id="resFinalScore" class="text-5xl sm:text-6xl font-extrabold my-1.5 font-mono text-white">100</div>
@@ -772,6 +781,13 @@
             syncFromCache();
             setInterval(syncFromCache, 1200);
         })();
+    </script>
+
+    <script>
+        window.handleQuestionImageError = window.handleQuestionImageError || function() {
+            const wrapper = document.getElementById('cbtQuestionImageWrapper');
+            if (wrapper) wrapper.classList.add('hidden');
+        };
     </script>
 
     <script type="module">
@@ -935,6 +951,7 @@
 
         const STORAGE_KEY = "UPTD_SDN_PANYEPEN_1_CBT_DATA_V2";
         const STUDENT_LIVE_SESSION_KEY = "PANYEPEN1_STUDENT_LIVE_SESSION";
+        const PENDING_RESULTS_KEY = "UPTD_SDN_PANYEPEN_1_PENDING_RESULTS";
         const DEVICE_SESSION_KEY = "UPTD_SDN_PANYEPEN_1_DEVICE_ID";
         const broadcastChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('panyepen1_cbt_sync') : null;
         const DEFAULT_PORTAL_SUBTITLE = "Semester 1 Tahun Pelajaran 2026 - 2027";
@@ -1258,6 +1275,7 @@
                         hydrateAppStateFromPayload(data);
                         persistLocalAndBroadcast();
                     }
+                    flushPendingResultsQueue(false);
                 }, () => {
                     isCloudConnected = false;
                     document.getElementById('syncIndicatorDot').className = "w-2 h-2 rounded-full bg-amber-400";
@@ -1272,8 +1290,177 @@
             document.getElementById('syncStatusText').textContent = "Lokal";
         }
 
+        function getPendingResultsQueue() {
+            try {
+                const raw = localStorage.getItem(PENDING_RESULTS_KEY);
+                const parsed = JSON.parse(raw || '[]');
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function setPendingResultsQueue(queue) {
+            try {
+                localStorage.setItem(PENDING_RESULTS_KEY, JSON.stringify(queue));
+            } catch (e) {}
+        }
+
+        function enqueuePendingResult(record) {
+            const queue = getPendingResultsQueue();
+            const idx = queue.findIndex(r => String(r.nisn) === String(record.nisn) && r.examId === record.examId);
+            if (idx >= 0) {
+                queue[idx] = record;
+            } else {
+                queue.push(record);
+            }
+            setPendingResultsQueue(queue);
+        }
+
+        function removePendingResult(nisn, examId) {
+            const queue = getPendingResultsQueue().filter(
+                r => !(String(r.nisn) === String(nisn) && r.examId === examId)
+            );
+            setPendingResultsQueue(queue);
+        }
+
+        function updateResultSyncUI(state, message) {
+            const box = document.getElementById('resSyncStatusBox');
+            const text = document.getElementById('resSyncStatusText');
+            const retryBtn = document.getElementById('btnManualRetrySync');
+            if (!box || !text) return;
+
+            if (state === 'sending') {
+                box.className = 'mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-center gap-2';
+                box.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-amber-600"></i><span id="resSyncStatusText">${message || 'Mengirim nilai ke server Admin...'}</span>`;
+                if (retryBtn) { retryBtn.classList.add('hidden'); retryBtn.classList.remove('flex'); }
+            } else if (state === 'success') {
+                box.className = 'mb-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-extrabold flex items-center justify-center gap-2';
+                box.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 text-base"></i><span id="resSyncStatusText">${message || 'Nilai Berhasil Terkirim ke Server Admin'}</span>`;
+                if (retryBtn) { retryBtn.classList.add('hidden'); retryBtn.classList.remove('flex'); }
+            } else {
+                box.className = 'mb-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold flex items-center justify-center gap-2';
+                box.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-600 text-base"></i><span id="resSyncStatusText">${message || 'Sinyal terputus! Nilai aman di HP & akan dikirim ulang otomatis.'}</span>`;
+                if (retryBtn) { retryBtn.classList.remove('hidden'); retryBtn.classList.add('flex'); }
+            }
+        }
+
+        async function pushSingleResultToFirestore(resultRecord) {
+            if (!db) throw new Error('Database belum siap');
+            const sessionKey = `${resultRecord.nisn}_${resultRecord.examId}`;
+            const finishedSessionRecord = {
+                sessionKey: sessionKey,
+                sessionId: sessionKey,
+                deviceId: getDeviceSessionId(),
+                nisn: resultRecord.nisn,
+                studentName: resultRecord.studentName,
+                className: resultRecord.className,
+                examId: resultRecord.examId,
+                subject: resultRecord.subject,
+                status: 'selesai',
+                statusNote: `Selesai • Nilai: ${resultRecord.score}`,
+                currentQuestion: resultRecord.totalQuestions,
+                answeredCount: Object.keys(resultRecord.studentAnswers || {}).length,
+                totalQuestions: resultRecord.totalQuestions,
+                remainingSeconds: 0,
+                violations: resultRecord.violations || 0,
+                tabWarnings: resultRecord.violations || 0,
+                score: resultRecord.score,
+                updatedAt: new Date().toISOString(),
+                updatedAtText: resultRecord.submittedAt
+            };
+
+            const stateDocRef = getStateDocRef();
+            await runTransaction(db, async (transaction) => {
+                const sfDoc = await transaction.get(stateDocRef);
+                if (!sfDoc.exists()) {
+                    transaction.set(stateDocRef, {
+                        portalSubtitle: appState.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
+                        students: appState.students || [],
+                        exams: appState.exams,
+                        questions: appState.questions,
+                        results: [resultRecord],
+                        liveSessions: [finishedSessionRecord],
+                        activeSessions: [],
+                        maintenance: appState.maintenance || {},
+                        updatedAt: new Date().toISOString()
+                    });
+                } else {
+                    const data = sfDoc.data();
+                    const existingResults = Array.isArray(data.results) ? [...data.results] : [];
+                    // Anti-Duplikasi: timpa jika nisn & examId sudah ada
+                    const dupIdx = existingResults.findIndex(
+                        r => String(r.nisn) === String(resultRecord.nisn) && r.examId === resultRecord.examId
+                    );
+                    if (dupIdx >= 0) {
+                        existingResults[dupIdx] = resultRecord;
+                    } else {
+                        existingResults.push(resultRecord);
+                    }
+
+                    const existingLive = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
+                    const idx = existingLive.findIndex(s => (s.sessionKey || s.sessionId) === sessionKey);
+                    if (idx >= 0) {
+                        existingLive[idx] = { ...existingLive[idx], ...finishedSessionRecord };
+                    } else {
+                        existingLive.push(finishedSessionRecord);
+                    }
+
+                    const existingActive = (Array.isArray(data.activeSessions) ? data.activeSessions : [])
+                        .filter(s => (s.sessionId || s.sessionKey) !== sessionKey);
+
+                    transaction.update(stateDocRef, {
+                        results: existingResults,
+                        liveSessions: existingLive,
+                        activeSessions: existingActive,
+                        updatedAt: new Date().toISOString()
+                    });
+                }
+            });
+        }
+
+        window.flushPendingResultsQueue = async function(isManual = false) {
+            const queue = getPendingResultsQueue();
+            if (queue.length === 0) return;
+            if (!db) return;
+
+            if (isManual) {
+                updateResultSyncUI('sending', 'Mencoba mengirim ulang ke server Admin...');
+            }
+
+            let allSuccess = true;
+            for (const item of queue) {
+                try {
+                    await pushSingleResultToFirestore(item);
+                    removePendingResult(item.nisn, item.examId);
+                } catch (e) {
+                    allSuccess = false;
+                }
+            }
+
+            if (allSuccess) {
+                updateResultSyncUI('success', 'Nilai Berhasil Terkirim ke Server Admin');
+                if (isManual) showToast('Semua nilai tertunda berhasil dikirim ke Admin!', 'success');
+            } else {
+                updateResultSyncUI('error', 'Gagal terhubung ke server. Periksa koneksi internet lalu tekan Kirim Ulang.');
+                if (isManual) showToast('Masih gagal terhubung ke server Admin.', 'error');
+            }
+        };
+
+        window.addEventListener('online', () => {
+            flushPendingResultsQueue(false);
+        });
+
         async function saveResultToFirebase(newResultRecord) {
-            appState.results.push(newResultRecord);
+            // Anti-duplikasi di state lokal
+            const localDupIdx = appState.results.findIndex(
+                r => String(r.nisn) === String(newResultRecord.nisn) && r.examId === newResultRecord.examId
+            );
+            if (localDupIdx >= 0) {
+                appState.results[localDupIdx] = newResultRecord;
+            } else {
+                appState.results.push(newResultRecord);
+            }
 
             const sessionKey = `${newResultRecord.nisn}_${newResultRecord.examId}`;
             const finishedSessionRecord = {
@@ -1299,50 +1486,17 @@
             };
             upsertLocalLiveSession(finishedSessionRecord);
 
-            if (db) {
-                try {
-                    const stateDocRef = getStateDocRef();
-                    await runTransaction(db, async (transaction) => {
-                        const sfDoc = await transaction.get(stateDocRef);
-                        if (!sfDoc.exists()) {
-                            transaction.set(stateDocRef, {
-                                portalSubtitle: appState.portalSubtitle || DEFAULT_PORTAL_SUBTITLE,
-                                students: appState.students || [],
-                                exams: appState.exams,
-                                questions: appState.questions,
-                                results: [newResultRecord],
-                                liveSessions: [finishedSessionRecord],
-                                activeSessions: [],
-                                maintenance: appState.maintenance || {},
-                                updatedAt: new Date().toISOString()
-                            });
-                        } else {
-                            const data = sfDoc.data();
-                            const existingResults = Array.isArray(data.results) ? [...data.results] : [];
-                            existingResults.push(newResultRecord);
+            // Simpan ke antrean terlebih dahulu sebagai pengaman jika sinyal putus
+            enqueuePendingResult(newResultRecord);
+            updateResultSyncUI('sending', 'Mengirim nilai ke server Admin...');
 
-                            const existingLive = Array.isArray(data.liveSessions) ? [...data.liveSessions] : [];
-                            const idx = existingLive.findIndex(s => (s.sessionKey || s.sessionId) === sessionKey);
-                            if (idx >= 0) {
-                                existingLive[idx] = { ...existingLive[idx], ...finishedSessionRecord };
-                            } else {
-                                existingLive.push(finishedSessionRecord);
-                            }
-
-                            const existingActive = (Array.isArray(data.activeSessions) ? data.activeSessions : [])
-                                .filter(s => (s.sessionId || s.sessionKey) !== sessionKey);
-
-                            transaction.update(stateDocRef, {
-                                results: existingResults,
-                                liveSessions: existingLive,
-                                activeSessions: existingActive,
-                                updatedAt: new Date().toISOString()
-                            });
-                        }
-                    });
-                } catch (err) {
-                    showToast("Nilai tersimpan di HP, akan dikirim saat sinyal stabil.", "warning");
-                }
+            try {
+                await pushSingleResultToFirestore(newResultRecord);
+                removePendingResult(newResultRecord.nisn, newResultRecord.examId);
+                updateResultSyncUI('success', 'Nilai Berhasil Terkirim ke Server Admin');
+            } catch (err) {
+                updateResultSyncUI('error', 'Sinyal terputus! Nilai tersimpan di HP & akan dikirim ulang otomatis.');
+                showToast("Nilai tersimpan di HP, akan dikirim otomatis saat sinyal stabil.", "warning");
             }
         }
 
@@ -1569,9 +1723,14 @@
             }
 
             const prevVal = select.value;
+            const currentNisn = String(document.getElementById('studentNisnInput')?.value || '').replace(/\D/g, '').trim();
             select.innerHTML = classExams.map(ex => {
                 const count = appState.questions.filter(q => q.examId === ex.id).length;
-                return `<option value="${ex.id}">${ex.subject} (${count} Soal)</option>`;
+                const isDone = currentNisn && (
+                    (appState.results || []).some(r => String(r.nisn) === currentNisn && r.examId === ex.id) ||
+                    getPendingResultsQueue().some(r => String(r.nisn) === currentNisn && r.examId === ex.id)
+                );
+                return `<option value="${ex.id}">${ex.subject} (${count} Soal)${isDone ? ' — [SUDAH SELESAI]' : ''}</option>`;
             }).join('');
 
             if (prevVal && classExams.some(ex => ex.id === prevVal)) {
@@ -1633,6 +1792,26 @@
                     statusNote: `Tidak ada ujian aktif untuk ${className}`
                 }, true);
                 showToast(`Belum ada jadwal ujian aktif untuk ${className}.`, 'error');
+                return;
+            }
+
+            const alreadyCompleted = (appState.results || []).some(
+                r => String(r.nisn) === String(nisn) && r.examId === exam.id
+            ) || getPendingResultsQueue().some(
+                r => String(r.nisn) === String(nisn) && r.examId === exam.id
+            );
+
+            if (alreadyCompleted) {
+                syncLiveMonitoring({
+                    nisn: nisn,
+                    studentName: name,
+                    className: className,
+                    examId: exam.id,
+                    subject: exam.subject,
+                    status: 'gagal_login',
+                    statusNote: 'Ditolak: Siswa sudah menyelesaikan ujian ini'
+                }, true);
+                showToast(`Kamu sudah menyelesaikan ujian ${exam.subject}. Hubungi Admin jika perlu mengulang.`, 'warning');
                 return;
             }
 
