@@ -4448,7 +4448,7 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
             }
 
             const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
             const filterClass = isWaliRole() ? currentSession.assignedClass : (document.getElementById('resultFilterClass')?.value || 'ALL');
             const filterSubject = document.getElementById('resultFilterSubject')?.value || 'ALL';
@@ -4457,18 +4457,18 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
             const subjectLabel = filterSubject === 'ALL' ? 'Semua Mata Pelajaran' : filterSubject;
 
             doc.setFillColor(23, 37, 84);
-            doc.rect(0, 0, 210, 29, 'F');
+            doc.rect(0, 0, 297, 29, 'F');
             doc.setTextColor(255, 255, 255);
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(13);
-            doc.text('PEMERINTAH KABUPATEN PAMEKASAN — DINAS PENDIDIKAN', 105, 9.5, { align: 'center' });
+            doc.text('PEMERINTAH KABUPATEN PAMEKASAN — DINAS PENDIDIKAN', 148.5, 9.5, { align: 'center' });
             doc.setFontSize(15);
             doc.setTextColor(251, 191, 36);
-            doc.text('UPTD SDN PANYEPEN 1', 105, 16.5, { align: 'center' });
+            doc.text('UPTD SDN PANYEPEN 1', 148.5, 16.5, { align: 'center' });
             doc.setFontSize(9.5);
             doc.setFont('helvetica', 'normal');
             doc.setTextColor(226, 232, 240);
-            doc.text(`REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT SAS) • ${semesterText}`, 105, 23.5, { align: 'center' });
+            doc.text(`REKAPITULASI HASIL UJIAN BERBASIS KOMPUTER (CBT SAS) • ${semesterText}`, 148.5, 23.5, { align: 'center' });
 
             doc.setTextColor(30, 41, 59);
             doc.setFontSize(9.5);
@@ -4482,8 +4482,8 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
             const minScore = Math.min(...scores);
 
             doc.setFont('helvetica', 'normal');
-            doc.text(`Jumlah Peserta : ${filtered.length} Siswa`, 130, 37);
-            doc.text(`Rata-rata : ${avgScore}  |  Tertinggi : ${maxScore}  |  Terendah : ${minScore}`, 130, 42.5);
+            doc.text(`Jumlah Peserta : ${filtered.length} Siswa`, 195, 37);
+            doc.text(`Rata-rata : ${avgScore}  |  Tertinggi : ${maxScore}  |  Terendah : ${minScore}`, 195, 42.5);
 
             const tableRows = filtered.map((r, idx) => {
                 let predikat = 'Perlu Bimbingan';
@@ -4500,15 +4500,17 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
                     r.studentName || '-',
                     r.className || '-',
                     r.subject || '-',
+                    `${r.correctCount}/${r.totalQuestions}`,
                     `${earnedPts}/${totalPts}`,
                     r.score,
-                    predikat
+                    predikat,
+                    r.submittedAt || '-'
                 ];
             });
 
             doc.autoTable({
                 startY: 47,
-                head: [['No', 'NISN', 'Nama Siswa', 'Kelas', 'Mata Pelajaran', 'Skor', 'Nilai', 'Predikat']],
+                head: [['No', 'NISN', 'Nama Siswa', 'Kelas', 'Mata Pelajaran', 'Benar', 'Skor/Bobot', 'Nilai', 'Predikat', 'Waktu Selesai']],
                 body: tableRows,
                 theme: 'grid',
                 styles: {
@@ -4527,13 +4529,15 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
                 },
                 columnStyles: {
                     0: { halign: 'center', cellWidth: 10 },
-                    1: { halign: 'center', cellWidth: 25 },
-                    2: { cellWidth: 44 },
-                    3: { halign: 'center', cellWidth: 18 },
-                    4: { cellWidth: 38 },
-                    5: { halign: 'center', cellWidth: 16 },
-                    6: { halign: 'center', cellWidth: 14, fontStyle: 'bold' },
-                    7: { halign: 'center', cellWidth: 25 }
+                    1: { halign: 'center', cellWidth: 26 },
+                    2: { cellWidth: 54 },
+                    3: { halign: 'center', cellWidth: 19 },
+                    4: { cellWidth: 48 },
+                    5: { halign: 'center', cellWidth: 18 },
+                    6: { halign: 'center', cellWidth: 22 },
+                    7: { halign: 'center', cellWidth: 15, fontStyle: 'bold' },
+                    8: { halign: 'center', cellWidth: 27 },
+                    9: { halign: 'center', cellWidth: 30 }
                 },
                 alternateRowStyles: {
                     fillColor: [248, 250, 252]
@@ -4541,20 +4545,20 @@ Sudut yang besarnya 90 derajat disebut sudut...;Lancip;Tumpul;Siku-siku;Lurus;C;
             });
 
             const finalY = (doc.lastAutoTable?.finalY || 120) + 12;
-            const signY = finalY > 255 ? 20 : finalY;
-            if (finalY > 255) doc.addPage();
+            const signY = finalY > 170 ? 20 : finalY;
+            if (finalY > 170) doc.addPage();
 
             const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
             doc.setFontSize(9.5);
             doc.setTextColor(30, 41, 59);
-            doc.text(`Panyepen, ${todayStr}`, 140, signY);
-            doc.text(isWaliRole() ? `Wali ${currentSession.assignedClass}` : 'Proktor / Guru Kelas,', 140, signY + 5);
-            doc.text('_____________________________', 140, signY + 23);
+            doc.text(`Panyepen, ${todayStr}`, 220, signY);
+            doc.text(isWaliRole() ? `Wali ${currentSession.assignedClass}` : 'Proktor / Guru Kelas,', 220, signY + 5);
+            doc.text('_____________________________', 220, signY + 23);
 
             const classSuffix = filterClass !== 'ALL' ? `_${filterClass.replace(/\s+/g, '_')}` : '';
             const subjSuffix = filterSubject !== 'ALL' ? `_${filterSubject.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
-            doc.save(`Rekap_Nilai_CBT_SDN_Panyepen_1${classSuffix}${subjSuffix}.pdf`);
-            showToast(`Rekap PDF (${filtered.length} siswa) berhasil diunduh!`, 'success');
+            doc.save(`Rekap_Nilai_CBT_SDN_Panyepen_1${classSuffix}${subjSuffix}_Landscape.pdf`);
+            showToast(`Rekap PDF Landscape (${filtered.length} siswa) berhasil diunduh!`, 'success');
         };
 
         window.clearAllResultsPrompt = function() {
