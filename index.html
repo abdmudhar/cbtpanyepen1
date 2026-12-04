@@ -250,6 +250,22 @@
                     </div>
                 </div>
 
+                <!-- Banner Pemulihan Sesi Tertunda (Jika HP Mati / Log Out Tiba-tiba) -->
+                <div id="resumeSessionBanner" class="hidden mb-4 p-4 rounded-2xl bg-emerald-900 text-white shadow-lg border border-emerald-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg shrink-0 animate-pulse">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs sm:text-sm font-extrabold text-emerald-100">Ditemukan Sesi Ujian Belum Selesai!</div>
+                            <div id="resumeSessionDesc" class="text-[11px] sm:text-xs text-emerald-200 mt-0.5">Jawaban kamu sebelumnya tersimpan aman.</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="resumeSavedExamSession()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-extrabold text-xs shadow-sm transition shrink-0 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-play"></i> Lanjutkan Ujian
+                    </button>
+                </div>
+
                 <!-- Card Split-Screen -->
                 <div class="bg-white rounded-[32px] shadow-xl shadow-indigo-950/10 border border-indigo-100 overflow-hidden grid grid-cols-1 md:grid-cols-12">
                     
@@ -284,7 +300,7 @@
                             </div>
                             <div class="flex items-center gap-2.5">
                                 <i class="fa-solid fa-circle-check text-sky-400"></i>
-                                <span>Pilih mata pelajaran sesuai jadwal</span>
+                                <span>Jawaban otomatis tersimpan tiap detik</span>
                             </div>
                             <div class="flex items-center gap-2.5">
                                 <i class="fa-solid fa-circle-check text-sky-400"></i>
@@ -409,6 +425,15 @@
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-4">
+                    <!-- Notifikasi Pemulihan Jawaban Otomatis Jika Ada -->
+                    <div id="confirmResumeNotice" class="hidden p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex items-start gap-2.5">
+                        <i class="fa-solid fa-cloud-arrow-down text-emerald-600 text-base mt-0.5"></i>
+                        <div>
+                            <strong class="block font-extrabold text-emerald-900">Jawaban Sebelumnya Ditemukan!</strong>
+                            <span id="confirmResumeDetail" class="text-emerald-800">Jawaban dan sisa waktu kamu akan dilanjutkan otomatis.</span>
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
                         <div class="col-span-2 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
                             <div>
@@ -441,7 +466,7 @@
                         </div>
 
                         <div class="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-100">
-                            <span class="text-[10px] uppercase font-bold text-indigo-600 block">Durasi Ujian</span>
+                            <span class="text-[10px] uppercase font-bold text-indigo-600 block">Durasi / Sisa Waktu</span>
                             <strong id="confirmDuration" class="text-indigo-950 font-extrabold">60 Menit</strong>
                         </div>
                     </div>
@@ -452,9 +477,9 @@
                         </h4>
                         <ul class="text-[11px] sm:text-xs text-amber-900/90 space-y-1 list-disc pl-4 leading-relaxed">
                             <li>Berdoalah sebelum menekan tombol <strong>Mulai Mengerjakan</strong>.</li>
-                            <li>Pilih jawaban <strong>A, B, C, atau D</strong>, atau ketik jawaban pada soal Isian/Uraian.</li>
+                            <li>Setiap jawaban otomatis tersimpan di perangkat dan server sekolah.</li>
+                            <li>Jika HP/Laptop mati atau keluar, kamu bisa login ulang dan melanjutkan soal.</li>
                             <li>Tandai tombol kuning <strong>Ragu</strong> jika ingin memeriksa soal kembali.</li>
-                            <li>Dilarang berpindah aplikasi atau menutup layar selama ujian berlangsung.</li>
                         </ul>
                     </div>
 
@@ -463,7 +488,7 @@
                             Batal
                         </button>
                         <button onclick="startExamSession()" class="col-span-2 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-extrabold text-xs sm:text-base shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-play"></i> Mulai Mengerjakan
+                            <i class="fa-solid fa-play"></i> <span id="btnStartExamText">Mulai Mengerjakan</span>
                         </button>
                     </div>
                 </div>
@@ -489,6 +514,11 @@
                     </div>
 
                     <div class="flex items-center gap-2 shrink-0">
+                        <!-- Indikator Auto-Save -->
+                        <div id="autoSaveBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
+                            <i class="fa-solid fa-cloud-check"></i> <span>Tersimpan</span>
+                        </div>
+
                         <div id="violationCounterBadge" class="hidden px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[10px] sm:text-xs font-extrabold items-center gap-1 animate-pulse">
                             <i class="fa-solid fa-triangle-exclamation"></i> <span id="violationCountText">0</span>x
                         </div>
@@ -532,7 +562,7 @@
                         <div id="cbtQuestionImageWrapper" class="hidden">
                             <div class="relative group rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 p-2.5 sm:p-3.5 flex flex-col items-center">
                                 <img id="cbtQuestionImage" src="" alt="Ilustrasi Soal" onclick="openImageZoom()"
-                                    onerror="handleQuestionImageError()"
+                                    onerror="if(typeof handleQuestionImageError==='function'){handleQuestionImageError();}else{this.closest('#cbtQuestionImageWrapper')?.classList.add('hidden');}"
                                     class="max-h-56 sm:max-h-72 w-auto max-w-full rounded-xl object-contain cursor-zoom-in transition duration-200 group-hover:scale-[1.01]">
                                 <div class="w-full flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-slate-200/70 px-1">
                                     <span id="cbtQuestionImageCaption" class="text-[11px] sm:text-xs text-slate-500 font-medium italic truncate">Perhatikan gambar di atas dengan saksama</span>
@@ -784,10 +814,11 @@
     </script>
 
     <script>
-        window.handleQuestionImageError = window.handleQuestionImageError || function() {
+        function handleQuestionImageError() {
             const wrapper = document.getElementById('cbtQuestionImageWrapper');
             if (wrapper) wrapper.classList.add('hidden');
-        };
+        }
+        window.handleQuestionImageError = handleQuestionImageError;
     </script>
 
     <script type="module">
@@ -937,7 +968,7 @@
         };
 
         // =========================================================================
-        // 2. KONFIGURASI FIREBASE, STATE UJIAN & PANTAUAN REAL-TIME ADMIN
+        // 2. KONFIGURASI FIREBASE, AUTO-SAVE JAWABAN & PEMULIHAN SESI UJIAN
         // =========================================================================
         const firebaseConfig = {
             apiKey: "AIzaSyCbyMLSDy49nroWdJE4n0Xb9BMWfQroNqg",
@@ -951,16 +982,17 @@
 
         const STORAGE_KEY = "UPTD_SDN_PANYEPEN_1_CBT_DATA_V2";
         const STUDENT_LIVE_SESSION_KEY = "PANYEPEN1_STUDENT_LIVE_SESSION";
+        const EXAM_DRAFT_STORAGE_KEY = "UPTD_SDN_PANYEPEN_1_EXAM_DRAFTS_V1";
         const PENDING_RESULTS_KEY = "UPTD_SDN_PANYEPEN_1_PENDING_RESULTS";
         const DEVICE_SESSION_KEY = "UPTD_SDN_PANYEPEN_1_DEVICE_ID";
         const broadcastChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('panyepen1_cbt_sync') : null;
         const DEFAULT_PORTAL_SUBTITLE = "Semester 1 Tahun Pelajaran 2026 - 2027";
 
         function getDeviceSessionId() {
-            let id = sessionStorage.getItem(DEVICE_SESSION_KEY);
+            let id = localStorage.getItem(DEVICE_SESSION_KEY);
             if (!id) {
                 id = 'dev-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
-                sessionStorage.setItem(DEVICE_SESSION_KEY, id);
+                localStorage.setItem(DEVICE_SESSION_KEY, id);
             }
             return id;
         }
@@ -979,7 +1011,233 @@
         let activeSession = {
             studentName: "", nisn: "", className: "", birthInfo: "", exam: null, questions: [],
             answers: {}, doubts: {}, currentIndex: 0, remainingSeconds: 0,
-            timerInterval: null, heartbeatInterval: null, violations: 0, isExamRunning: false
+            timerInterval: null, heartbeatInterval: null, violations: 0, isExamRunning: false,
+            isResumed: false
+        };
+
+        // =========================================================================
+        // MANAJEMEN PENYIMPANAN DRAFT JAWABAN & PEMULIHAN SESI (HP MATI / LOG OUT / RESET)
+        // =========================================================================
+        function getAllExamDrafts() {
+            try {
+                const raw = localStorage.getItem(EXAM_DRAFT_STORAGE_KEY);
+                const parsed = JSON.parse(raw || '{}');
+                return (parsed && typeof parsed === 'object') ? parsed : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveAllExamDrafts(draftsObj) {
+            try {
+                localStorage.setItem(EXAM_DRAFT_STORAGE_KEY, JSON.stringify(draftsObj));
+            } catch (e) {}
+        }
+
+        function getExamDraft(nisn, examId) {
+            const cleanNisn = String(nisn || '').replace(/\D/g, '').trim();
+            if (!cleanNisn || !examId) return null;
+            const key = `${cleanNisn}_${examId}`;
+
+            // 1. Cek penyimpanan lokal perangkat terlebih dahulu
+            const localDrafts = getAllExamDrafts();
+            const localDraft = localDrafts[key] || null;
+
+            // 2. Cek cadangan jawaban di server (liveSessions / activeSessions) apabila siswa pindah HP/browser
+            const serverSession = [
+                ...(Array.isArray(appState.activeSessions) ? appState.activeSessions : []),
+                ...(Array.isArray(appState.liveSessions) ? appState.liveSessions : [])
+            ].find(s => String(s.nisn) === cleanNisn && s.examId === examId && s.status !== 'selesai');
+
+            if (localDraft && serverSession) {
+                const localAnsCount = Object.keys(localDraft.answers || {}).length;
+                const serverAnsCount = Object.keys(serverSession.answers || {}).length;
+                if (serverAnsCount > localAnsCount) {
+                    return {
+                        nisn: cleanNisn,
+                        studentName: serverSession.studentName || localDraft.studentName,
+                        className: serverSession.className || localDraft.className,
+                        birthInfo: serverSession.birthInfo || localDraft.birthInfo,
+                        examId: examId,
+                        subject: serverSession.subject || localDraft.subject,
+                        answers: { ...(serverSession.answers || {}) },
+                        doubts: { ...(serverSession.doubts || localDraft.doubts || {}) },
+                        currentIndex: Math.max(0, (Number(serverSession.currentQuestion) || 1) - 1),
+                        remainingSeconds: Number(serverSession.remainingSeconds) > 0 ? Number(serverSession.remainingSeconds) : localDraft.remainingSeconds,
+                        violations: Math.max(Number(localDraft.violations || 0), Number(serverSession.violations || 0)),
+                        updatedAt: serverSession.updatedAt || localDraft.updatedAt
+                    };
+                }
+                return localDraft;
+            }
+
+            if (localDraft) return localDraft;
+
+            if (serverSession && (Object.keys(serverSession.answers || {}).length > 0 || Number(serverSession.remainingSeconds) > 0)) {
+                return {
+                    nisn: cleanNisn,
+                    studentName: serverSession.studentName || '',
+                    className: serverSession.className || '',
+                    birthInfo: serverSession.birthInfo || '-',
+                    examId: examId,
+                    subject: serverSession.subject || '',
+                    answers: { ...(serverSession.answers || {}) },
+                    doubts: { ...(serverSession.doubts || {}) },
+                    currentIndex: Math.max(0, (Number(serverSession.currentQuestion) || 1) - 1),
+                    remainingSeconds: Number(serverSession.remainingSeconds) || 0,
+                    violations: Number(serverSession.violations || 0),
+                    updatedAt: serverSession.updatedAt || new Date().toISOString()
+                };
+            }
+
+            return null;
+        }
+
+        function persistActiveExamDraft() {
+            if (!activeSession.isExamRunning || !activeSession.nisn || !activeSession.exam) return;
+            const cleanNisn = String(activeSession.nisn).replace(/\D/g, '').trim();
+            const key = `${cleanNisn}_${activeSession.exam.id}`;
+            const drafts = getAllExamDrafts();
+
+            drafts[key] = {
+                nisn: cleanNisn,
+                studentName: activeSession.studentName,
+                className: activeSession.className,
+                birthInfo: activeSession.birthInfo || '-',
+                examId: activeSession.exam.id,
+                subject: activeSession.exam.subject,
+                answers: { ...activeSession.answers },
+                doubts: { ...activeSession.doubts },
+                currentIndex: activeSession.currentIndex,
+                remainingSeconds: activeSession.remainingSeconds,
+                violations: activeSession.violations,
+                updatedAt: new Date().toISOString()
+            };
+
+            saveAllExamDrafts(drafts);
+            flashAutoSaveIndicator();
+        }
+
+        function removeExamDraft(nisn, examId) {
+            const cleanNisn = String(nisn || '').replace(/\D/g, '').trim();
+            if (!cleanNisn || !examId) return;
+            const key = `${cleanNisn}_${examId}`;
+            const drafts = getAllExamDrafts();
+            if (drafts[key]) {
+                delete drafts[key];
+                saveAllExamDrafts(drafts);
+            }
+            try {
+                const liveRaw = JSON.parse(localStorage.getItem(STUDENT_LIVE_SESSION_KEY) || 'null');
+                if (liveRaw && String(liveRaw.nisn) === cleanNisn && liveRaw.examId === examId) {
+                    localStorage.removeItem(STUDENT_LIVE_SESSION_KEY);
+                }
+            } catch (e) {}
+            checkAndRenderResumeBanner();
+        }
+
+        function flashAutoSaveIndicator() {
+            const badge = document.getElementById('autoSaveBadge');
+            if (!badge) return;
+            badge.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-amber-300"></i> <span class="text-amber-200">Menyimpan...</span>`;
+            clearTimeout(badge._saveTimer);
+            badge._saveTimer = setTimeout(() => {
+                badge.innerHTML = `<i class="fa-solid fa-cloud-check"></i> <span>Tersimpan</span>`;
+            }, 600);
+        }
+
+        function isExamAlreadySubmitted(nisn, examId) {
+            const cleanNisn = String(nisn || '').replace(/\D/g, '').trim();
+            if (!cleanNisn || !examId) return false;
+            const inCloudResults = (appState.results || []).some(
+                r => String(r.nisn).replace(/\D/g, '').trim() === cleanNisn && r.examId === examId
+            );
+            const inPendingQueue = getPendingResultsQueue().some(
+                r => String(r.nisn).replace(/\D/g, '').trim() === cleanNisn && r.examId === examId
+            );
+            return inCloudResults || inPendingQueue;
+        }
+
+        // Membersihkan antrean lokal apabila Admin telah mereset hasil ujian siswa di server
+        function reconcileLocalQueueWithServerReset() {
+            if (!isCloudConnected) return;
+            const serverResults = Array.isArray(appState.results) ? appState.results : [];
+            const serverLive = Array.isArray(appState.liveSessions) ? appState.liveSessions : [];
+            const queue = getPendingResultsQueue();
+            if (queue.length === 0) return;
+
+            const filteredQueue = queue.filter(pending => {
+                const pNisn = String(pending.nisn).replace(/\D/g, '').trim();
+                const existsInResults = serverResults.some(
+                    r => String(r.nisn).replace(/\D/g, '').trim() === pNisn && r.examId === pending.examId
+                );
+                // Jika sudah masuk ke results server, hapus dari pending queue
+                if (existsInResults) return false;
+
+                // Cek jika sesi di server telah direset oleh Admin (tidak ada di results dan tidak berstatus selesai di liveSessions)
+                const liveEntry = serverLive.find(
+                    s => String(s.nisn).replace(/\D/g, '').trim() === pNisn && s.examId === pending.examId
+                );
+                const isExplicitlyReset = !liveEntry || liveEntry.status === 'reset' || liveEntry.isReset === true;
+                if (isExplicitlyReset) {
+                    return false;
+                }
+                return true;
+            });
+
+            if (filteredQueue.length !== queue.length) {
+                setPendingResultsQueue(filteredQueue);
+            }
+        }
+
+        let latestResumableDraft = null;
+
+        function checkAndRenderResumeBanner() {
+            const banner = document.getElementById('resumeSessionBanner');
+            const desc = document.getElementById('resumeSessionDesc');
+            if (!banner || !desc) return;
+
+            const drafts = getAllExamDrafts();
+            const entries = Object.values(drafts)
+                .filter(d => d && d.nisn && d.examId && !isExamAlreadySubmitted(d.nisn, d.examId))
+                .filter(d => appState.exams.some(ex => ex.id === d.examId && ex.status === 'active'))
+                .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+
+            if (entries.length > 0) {
+                latestResumableDraft = entries[0];
+                const ansCount = Object.keys(latestResumableDraft.answers || {}).length;
+                const minsLeft = Math.max(1, Math.ceil((latestResumableDraft.remainingSeconds || 0) / 60));
+                desc.innerHTML = `<strong>${latestResumableDraft.studentName}</strong> (${latestResumableDraft.subject}) • ${ansCount} soal terjawab, sisa waktu ~${minsLeft} menit.`;
+                banner.classList.remove('hidden');
+            } else {
+                latestResumableDraft = null;
+                banner.classList.add('hidden');
+            }
+        }
+
+        window.resumeSavedExamSession = function() {
+            if (!latestResumableDraft) {
+                showToast('Tidak ada sesi ujian yang dapat dilanjutkan.', 'warning');
+                return;
+            }
+            const nisnInput = document.getElementById('studentNisnInput');
+            if (nisnInput) {
+                nisnInput.value = latestResumableDraft.nisn;
+                handleNisnAutoFill(latestResumableDraft.nisn);
+            }
+            const examSelect = document.getElementById('studentExamSelect');
+            if (examSelect && latestResumableDraft.examId) {
+                examSelect.value = latestResumableDraft.examId;
+                updateTokenHint();
+            }
+            const examObj = appState.exams.find(ex => ex.id === latestResumableDraft.examId);
+            if (examObj && examObj.token) {
+                const tokenInput = document.getElementById('studentTokenInput');
+                if (tokenInput) tokenInput.value = examObj.token;
+            }
+            showToast('Identitas & mata pelajaran dipulihkan. Tekan Verifikasi untuk melanjutkan!', 'info');
+            const submitBtn = document.querySelector('#viewStudentLogin button[type="submit"]');
+            if (submitBtn) submitBtn.focus();
         };
 
         function formatStudentBirthInfo(student) {
@@ -1076,6 +1334,7 @@
                 violations: violations,
                 tabWarnings: violations,
                 answers: activeSession.answers ? { ...activeSession.answers } : {},
+                doubts: activeSession.doubts ? { ...activeSession.doubts } : {},
                 score: payload.score ?? null,
                 updatedAt: new Date().toISOString(),
                 updatedAtText: formatTimeWIB()
@@ -1183,6 +1442,7 @@
                 if (activeSession.timerInterval) clearInterval(activeSession.timerInterval);
                 if (activeSession.heartbeatInterval) clearInterval(activeSession.heartbeatInterval);
                 activeSession.isExamRunning = false;
+                removeExamDraft(activeSession.nisn, activeSession.exam.id);
                 showToast('Ujian telah diselesaikan oleh Proktor / Admin.', 'info');
                 switchView('viewStudentLogin');
             }
@@ -1203,11 +1463,13 @@
             if (typeof window.applySuperAdminStateToPortal === 'function') {
                 window.applySuperAdminStateToPortal(appState);
             }
+            reconcileLocalQueueWithServerReset();
             applyPortalSubtitleUI();
             updateStudentDbIndicator();
             refreshStudentLookupIfFilled();
             populateStudentExamDropdown();
             checkAdminSessionIntervention();
+            checkAndRenderResumeBanner();
         }
 
         function loadFromLocalFallback() {
@@ -1251,6 +1513,7 @@
             applyPortalSubtitleUI();
             updateStudentDbIndicator();
             populateStudentExamDropdown();
+            checkAndRenderResumeBanner();
 
             try {
                 const app = initializeApp(firebaseConfig);
@@ -1388,7 +1651,6 @@
                 } else {
                     const data = sfDoc.data();
                     const existingResults = Array.isArray(data.results) ? [...data.results] : [];
-                    // Anti-Duplikasi: timpa jika nisn & examId sudah ada
                     const dupIdx = existingResults.findIndex(
                         r => String(r.nisn) === String(resultRecord.nisn) && r.examId === resultRecord.examId
                     );
@@ -1452,7 +1714,6 @@
         });
 
         async function saveResultToFirebase(newResultRecord) {
-            // Anti-duplikasi di state lokal
             const localDupIdx = appState.results.findIndex(
                 r => String(r.nisn) === String(newResultRecord.nisn) && r.examId === newResultRecord.examId
             );
@@ -1486,7 +1747,6 @@
             };
             upsertLocalLiveSession(finishedSessionRecord);
 
-            // Simpan ke antrean terlebih dahulu sebagai pengaman jika sinyal putus
             enqueuePendingResult(newResultRecord);
             updateResultSyncUI('sending', 'Mengirim nilai ke server Admin...');
 
@@ -1517,6 +1777,9 @@
             applyPortalSubtitleUI();
             updateStudentDbIndicator();
             populateStudentExamDropdown();
+            if (viewId === 'viewStudentLogin') {
+                checkAndRenderResumeBanner();
+            }
         };
 
         window.toggleMobileQuestionDrawer = function(show) {
@@ -1726,11 +1989,15 @@
             const currentNisn = String(document.getElementById('studentNisnInput')?.value || '').replace(/\D/g, '').trim();
             select.innerHTML = classExams.map(ex => {
                 const count = appState.questions.filter(q => q.examId === ex.id).length;
-                const isDone = currentNisn && (
-                    (appState.results || []).some(r => String(r.nisn) === currentNisn && r.examId === ex.id) ||
-                    getPendingResultsQueue().some(r => String(r.nisn) === currentNisn && r.examId === ex.id)
-                );
-                return `<option value="${ex.id}">${ex.subject} (${count} Soal)${isDone ? ' — [SUDAH SELESAI]' : ''}</option>`;
+                const isDone = currentNisn && isExamAlreadySubmitted(currentNisn, ex.id);
+                const draft = !isDone && currentNisn ? getExamDraft(currentNisn, ex.id) : null;
+                let suffix = '';
+                if (isDone) {
+                    suffix = ' — [SUDAH SELESAI]';
+                } else if (draft) {
+                    suffix = ` — [LANJUTKAN: ${Object.keys(draft.answers || {}).length}/${count}]`;
+                }
+                return `<option value="${ex.id}">${ex.subject} (${count} Soal)${suffix}</option>`;
             }).join('');
 
             if (prevVal && classExams.some(ex => ex.id === prevVal)) {
@@ -1795,13 +2062,8 @@
                 return;
             }
 
-            const alreadyCompleted = (appState.results || []).some(
-                r => String(r.nisn) === String(nisn) && r.examId === exam.id
-            ) || getPendingResultsQueue().some(
-                r => String(r.nisn) === String(nisn) && r.examId === exam.id
-            );
-
-            if (alreadyCompleted) {
+            // Cek apakah siswa sudah menyelesaikan ujian (dan belum direset oleh Admin)
+            if (isExamAlreadySubmitted(nisn, exam.id)) {
                 syncLiveMonitoring({
                     nisn: nisn,
                     studentName: name,
@@ -1811,7 +2073,7 @@
                     status: 'gagal_login',
                     statusNote: 'Ditolak: Siswa sudah menyelesaikan ujian ini'
                 }, true);
-                showToast(`Kamu sudah menyelesaikan ujian ${exam.subject}. Hubungi Admin jika perlu mengulang.`, 'warning');
+                showToast(`Kamu sudah menyelesaikan ujian ${exam.subject}. Hubungi Admin jika perlu mereset ujian.`, 'warning');
                 return;
             }
 
@@ -1835,11 +2097,39 @@
                 return;
             }
 
+            // Cek apakah ada draft jawaban tersimpan (akibat HP mati, log out, atau tertutup)
+            const savedDraft = getExamDraft(nisn, exam.id);
+            const validQuestionIds = new Set(examQuestions.map(q => q.id));
+            const restoredAnswers = {};
+            const restoredDoubts = {};
+
+            if (savedDraft) {
+                Object.entries(savedDraft.answers || {}).forEach(([qId, val]) => {
+                    if (validQuestionIds.has(qId) && val !== undefined && val !== null && String(val).trim() !== '') {
+                        restoredAnswers[qId] = val;
+                    }
+                });
+                Object.entries(savedDraft.doubts || {}).forEach(([qId, val]) => {
+                    if (validQuestionIds.has(qId) && val) {
+                        restoredDoubts[qId] = true;
+                    }
+                });
+            }
+
+            const restoredSeconds = (savedDraft && Number(savedDraft.remainingSeconds) > 30)
+                ? Number(savedDraft.remainingSeconds)
+                : exam.duration * 60;
+            const restoredIndex = (savedDraft && Number(savedDraft.currentIndex) >= 0 && Number(savedDraft.currentIndex) < examQuestions.length)
+                ? Number(savedDraft.currentIndex)
+                : 0;
+            const restoredViolations = savedDraft ? Number(savedDraft.violations || 0) : 0;
+            const hasSavedProgress = !!savedDraft && (Object.keys(restoredAnswers).length > 0 || restoredSeconds < exam.duration * 60);
+
             activeSession = {
                 studentName: name, nisn: nisn, className: className, birthInfo: birthInfo, exam: exam,
-                questions: examQuestions, answers: {}, doubts: {}, currentIndex: 0,
-                remainingSeconds: exam.duration * 60, timerInterval: null, heartbeatInterval: null,
-                violations: 0, isExamRunning: false
+                questions: examQuestions, answers: restoredAnswers, doubts: restoredDoubts, currentIndex: restoredIndex,
+                remainingSeconds: restoredSeconds, timerInterval: null, heartbeatInterval: null,
+                violations: restoredViolations, isExamRunning: false, isResumed: hasSavedProgress
             };
 
             syncLiveMonitoring({
@@ -1849,9 +2139,13 @@
                 examId: exam.id,
                 subject: exam.subject,
                 status: 'terverifikasi',
-                statusNote: 'Lolos verifikasi token (Halaman Tata Tertib)',
+                statusNote: hasSavedProgress
+                    ? `Siap melanjutkan ujian (${Object.keys(restoredAnswers).length}/${examQuestions.length} terjawab)`
+                    : 'Lolos verifikasi token (Halaman Tata Tertib)',
+                answeredCount: Object.keys(restoredAnswers).length,
                 totalQuestions: examQuestions.length,
-                remainingSeconds: exam.duration * 60
+                remainingSeconds: restoredSeconds,
+                violations: restoredViolations
             }, true);
 
             const semesterText = appState.portalSubtitle || DEFAULT_PORTAL_SUBTITLE;
@@ -1862,7 +2156,24 @@
             document.getElementById('confirmStudentClass').textContent = className;
             document.getElementById('confirmStudentBirthInfo').textContent = birthInfo;
             document.getElementById('confirmQuestionCount').textContent = `${examQuestions.length} Butir`;
-            document.getElementById('confirmDuration').textContent = `${exam.duration} Menit`;
+
+            const resumeNotice = document.getElementById('confirmResumeNotice');
+            const resumeDetail = document.getElementById('confirmResumeDetail');
+            const startBtnText = document.getElementById('btnStartExamText');
+
+            if (hasSavedProgress) {
+                const minsRemaining = Math.max(1, Math.ceil(restoredSeconds / 60));
+                document.getElementById('confirmDuration').textContent = `Sisa ${minsRemaining} Menit`;
+                if (resumeNotice && resumeDetail) {
+                    resumeDetail.textContent = `Tersimpan ${Object.keys(restoredAnswers).length} dari ${examQuestions.length} jawaban & sisa waktu ${minsRemaining} menit. Klik tombol di bawah untuk melanjutkan.`;
+                    resumeNotice.classList.remove('hidden');
+                }
+                if (startBtnText) startBtnText.textContent = 'Lanjutkan Mengerjakan';
+            } else {
+                document.getElementById('confirmDuration').textContent = `${exam.duration} Menit`;
+                if (resumeNotice) resumeNotice.classList.add('hidden');
+                if (startBtnText) startBtnText.textContent = 'Mulai Mengerjakan';
+            }
 
             switchView('viewStudentConfirm');
         };
@@ -1891,23 +2202,40 @@
 
         window.startExamSession = function() {
             activeSession.isExamRunning = true;
-            activeSession.currentIndex = 0;
-            activeSession.violations = 0;
 
             document.getElementById('cbtSubjectTitle').textContent = `${activeSession.exam.subject}`;
             document.getElementById('cbtStudentInfo').textContent = `${activeSession.studentName} • ${activeSession.className}`;
-            document.getElementById('violationCounterBadge').classList.add('hidden');
+
+            const violationBadge = document.getElementById('violationCounterBadge');
+            const violationText = document.getElementById('violationCountText');
+            if (activeSession.violations > 0) {
+                violationBadge.classList.remove('hidden');
+                violationBadge.classList.add('flex');
+                violationText.textContent = activeSession.violations;
+            } else {
+                violationBadge.classList.add('hidden');
+            }
 
             switchView('viewExamCBT');
             renderCBTQuestion();
             renderCBTNumberGrid();
             startExamTimer();
+            persistActiveExamDraft();
 
-            broadcastActiveProgress(true, 'sedang_mengerjakan', 'Mulai mengerjakan soal No. 1');
+            const startNote = activeSession.isResumed
+                ? `Melanjutkan ujian di Soal No. ${activeSession.currentIndex + 1} (${Object.keys(activeSession.answers).length}/${activeSession.questions.length} terjawab)`
+                : 'Mulai mengerjakan soal No. 1';
+
+            if (activeSession.isResumed) {
+                showToast(`Melanjutkan ujian! ${Object.keys(activeSession.answers).length} jawaban sebelumnya berhasil dipulihkan.`, 'success');
+            }
+
+            broadcastActiveProgress(true, 'sedang_mengerjakan', startNote);
 
             if (activeSession.heartbeatInterval) clearInterval(activeSession.heartbeatInterval);
             activeSession.heartbeatInterval = setInterval(() => {
                 if (activeSession.isExamRunning) {
+                    persistActiveExamDraft();
                     broadcastActiveProgress(true);
                 }
             }, 10000);
@@ -1932,6 +2260,9 @@
                 if (activeSession.remainingSeconds <= 300) {
                     timerBox.classList.remove('bg-indigo-900', 'border-indigo-700');
                     timerBox.classList.add('bg-rose-600', 'border-rose-500', 'animate-pulse');
+                } else {
+                    timerBox.classList.remove('bg-rose-600', 'border-rose-500', 'animate-pulse');
+                    timerBox.classList.add('bg-indigo-900', 'border-indigo-700');
                 }
             };
 
@@ -1939,6 +2270,11 @@
             activeSession.timerInterval = setInterval(() => {
                 activeSession.remainingSeconds--;
                 updateDisplay();
+
+                // Simpan sisa waktu ke penyimpanan lokal setiap 5 detik agar akurat jika HP mati mendadak
+                if (activeSession.remainingSeconds > 0 && activeSession.remainingSeconds % 5 === 0) {
+                    persistActiveExamDraft();
+                }
 
                 if (activeSession.remainingSeconds <= 0) {
                     clearInterval(activeSession.timerInterval);
@@ -2106,6 +2442,7 @@
 
         window.selectOption = function(questionId, letter) {
             activeSession.answers[questionId] = letter;
+            persistActiveExamDraft();
             renderCBTQuestion();
             renderCBTNumberGrid();
             broadcastActiveProgress(true);
@@ -2117,6 +2454,7 @@
             } else {
                 delete activeSession.answers[questionId];
             }
+            persistActiveExamDraft();
             renderCBTNumberGrid();
             broadcastActiveProgress(false);
         };
@@ -2128,6 +2466,7 @@
             } else {
                 activeSession.doubts[q.id] = true;
             }
+            persistActiveExamDraft();
             renderCBTQuestion();
             renderCBTNumberGrid();
             broadcastActiveProgress(false);
@@ -2137,6 +2476,7 @@
             const nextIdx = activeSession.currentIndex + step;
             if (nextIdx >= 0 && nextIdx < activeSession.questions.length) {
                 activeSession.currentIndex = nextIdx;
+                persistActiveExamDraft();
                 renderCBTQuestion();
                 renderCBTNumberGrid();
                 broadcastActiveProgress(false);
@@ -2146,6 +2486,7 @@
 
         window.jumpToQuestion = function(index) {
             activeSession.currentIndex = index;
+            persistActiveExamDraft();
             renderCBTQuestion();
             renderCBTNumberGrid();
             broadcastActiveProgress(false);
@@ -2269,6 +2610,9 @@
             if (activeSession.heartbeatInterval) clearInterval(activeSession.heartbeatInterval);
             activeSession.isExamRunning = false;
 
+            // Hapus draft sementara karena ujian sudah selesai dan akan dikirim sebagai nilai final
+            removeExamDraft(activeSession.nisn, activeSession.exam.id);
+
             let earnedWeight = 0;
             let totalWeight = 0;
             let correctCount = 0;
@@ -2337,9 +2681,25 @@
             showToast('Jawaban berhasil dikirim!', 'success');
         }
 
+        // Simpan jawaban & sisa waktu segera jika perangkat akan mati / tab ditutup / berpindah aplikasi
+        window.addEventListener('pagehide', () => {
+            if (activeSession.isExamRunning) {
+                persistActiveExamDraft();
+                broadcastActiveProgress(true);
+            }
+        });
+
+        window.addEventListener('beforeunload', () => {
+            if (activeSession.isExamRunning) {
+                persistActiveExamDraft();
+            }
+        });
+
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && activeSession.isExamRunning) {
                 activeSession.violations++;
+                persistActiveExamDraft();
+
                 const badge = document.getElementById('violationCounterBadge');
                 const text = document.getElementById('violationCountText');
                 badge.classList.remove('hidden');
