@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cbt-admin-panyepen1-v3.1';
+const CACHE_NAME = 'cbt-admin-panyepen1-v3.2';
 const ASSETS_TO_CACHE = [
   './',
   './admin.html'
