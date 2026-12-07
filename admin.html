@@ -966,11 +966,11 @@
                                         Pantau Siswa Mengerjakan Soal (Live Monitoring)
                                     </h2>
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span> REAL-TIME (HEMAT KUOTA)
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span> ON-DEMAND STREAM (HEMAT KUOTA)
                                     </span>
                                 </div>
                                 <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-                                    Pantau aktivitas peserta ujian secara langsung: status pengerjaan, progres butir soal terjawab, sisa waktu, pelanggaran pindah tab, serta kontrol reset/paksa selesai.
+                                    Pantau aktivitas peserta ujian secara langsung: status pengerjaan, progres butir soal terjawab, sisa waktu, pelanggaran pindah tab, serta kontrol reset/paksa selesai. Koneksi stream hanya menyala saat tab ini dibuka agar kuota Firebase tetap hemat.
                                 </p>
                             </div>
                         </div>
@@ -979,7 +979,7 @@
                             <span id="monitorLastUpdateBadge" class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-mono font-semibold text-slate-600">
                                 Terakhir diperbarui: Baru saja
                             </span>
-                            <button type="button" onclick="renderMonitorTable(true)" class="px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-950 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                            <button type="button" onclick="refreshMonitorFromCloud(true)" class="px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-950 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
                                 <i class="fa-solid fa-arrows-rotate"></i> Segarkan
                             </button>
                         </div>
@@ -1966,8 +1966,7 @@
             }
         }
 
-        // HEMAT KUOTA: Hanya menulis sub-dokumen paket soal yang diubah (onlyExamId),
-        // tidak menulis ulang seluruh paket ujian Kelas 1-6 sekaligus.
+        // HEMAT KUOTA: Hanya menulis sub-dokumen paket soal yang diubah (onlyExamId)
         async function syncExamSubDocuments(onlyExamId = null) {
             if (!db) return;
             const versionStamp = new Date().toISOString();
@@ -1994,8 +1993,8 @@
             }
         }
 
-        // HEMAT KUOTA: Mengatur listener real-time pada results & activeSessions
-        // dengan filter khusus kelas apabila login sebagai Wali Kelas (1-6)
+        // HEMAT KUOTA: Mengatur listener real-time pada results (selalu aktif)
+        // dan activeSessions (HANYA aktif saat tab Pantau Ujian dibuka agar tidak memboroskan kuota reads)
         function setupScopedRealtimeListeners() {
             if (!db) return;
 
@@ -2003,20 +2002,15 @@
                 unsubResultsListener();
                 unsubResultsListener = null;
             }
-            if (typeof unsubSessionsListener === 'function') {
-                unsubSessionsListener();
-                unsubSessionsListener = null;
-            }
 
-            if (!isAdminRole() && !isWaliRole()) return;
+            if (!isAdminRole() && !isWaliRole()) {
+                stopSessionsRealtimeListener();
+                return;
+            }
 
             const resultsQuery = isWaliRole()
                 ? query(getResultsSubCollectionRef(), where('className', '==', currentSession.assignedClass))
                 : getResultsSubCollectionRef();
-
-            const sessionsQuery = isWaliRole()
-                ? query(getSessionsSubCollectionRef(), where('className', '==', currentSession.assignedClass))
-                : getSessionsSubCollectionRef();
 
             unsubResultsListener = onSnapshot(resultsQuery, (querySnap) => {
                 const list = [];
@@ -2029,6 +2023,15 @@
                 persistLocalAndBroadcast();
                 refreshAllUI();
             }, () => {});
+        }
+
+        function startSessionsRealtimeListener() {
+            if (!db || (!isAdminRole() && !isWaliRole())) return;
+            if (typeof unsubSessionsListener === 'function') return;
+
+            const sessionsQuery = isWaliRole()
+                ? query(getSessionsSubCollectionRef(), where('className', '==', currentSession.assignedClass))
+                : getSessionsSubCollectionRef();
 
             unsubSessionsListener = onSnapshot(sessionsQuery, (querySnap) => {
                 const list = [];
@@ -2039,9 +2042,36 @@
                 subCollectionSessions = list;
                 rebuildCombinedResultsAndSessions();
                 persistLocalAndBroadcast();
-                refreshAllUI();
+                renderMonitorTable();
             }, () => {});
         }
+
+        function stopSessionsRealtimeListener() {
+            if (typeof unsubSessionsListener === 'function') {
+                unsubSessionsListener();
+                unsubSessionsListener = null;
+            }
+        }
+
+        window.refreshMonitorFromCloud = async function(manual = false) {
+            if (db && (isAdminRole() || isWaliRole())) {
+                try {
+                    const sessionsQuery = isWaliRole()
+                        ? query(getSessionsSubCollectionRef(), where('className', '==', currentSession.assignedClass))
+                        : getSessionsSubCollectionRef();
+                    const snap = await getDocs(sessionsQuery);
+                    const list = [];
+                    snap.forEach((docSnap) => {
+                        const norm = normalizeSessionRecord(docSnap.data(), docSnap.id);
+                        if (norm) list.push(norm);
+                    });
+                    subCollectionSessions = list;
+                    rebuildCombinedResultsAndSessions();
+                    persistLocalAndBroadcast();
+                } catch (e) {}
+            }
+            renderMonitorTable(manual);
+        };
 
         async function initDatabase() {
             if (!loadFromLocalFallback()) {
@@ -2526,7 +2556,7 @@
             currentSession = { role: null, assignedClass: null };
             sessionStorage.removeItem(SESSION_ROLE_KEY);
             if (typeof unsubResultsListener === 'function') { unsubResultsListener(); unsubResultsListener = null; }
-            if (typeof unsubSessionsListener === 'function') { unsubSessionsListener(); unsubSessionsListener = null; }
+            stopSessionsRealtimeListener();
             switchView('viewAdminLogin');
             showToast('Anda telah keluar dari portal.', 'info');
         };
@@ -2545,6 +2575,14 @@
                 activeBtn.classList.remove('border-transparent', 'text-slate-500');
                 activeBtn.classList.add('border-emerald-600', 'text-emerald-700');
             }
+
+            // HEMAT KUOTA: Nyalakan stream pemantauan HANYA ketika tab Pantau Ujian dibuka
+            if (tabId === 'tabMonitor') {
+                startSessionsRealtimeListener();
+            } else {
+                stopSessionsRealtimeListener();
+            }
+
             refreshAllUI();
 
             if (tabId === 'tabQuestions') {
@@ -4036,26 +4074,36 @@ Kunci: Matahari, angin, dan air`;
             });
         };
 
-        window.recalculateAllVisibleResultsPrompt = function() {
+        window.recalculateAllVisibleResultsPrompt = async function() {
+            const visibleRes = getVisibleResults();
+            const examIds = Array.from(new Set(visibleRes.map(r => r.examId).filter(Boolean)));
+            for (const eid of examIds) {
+                await ensureExamQuestionsLoaded(eid);
+            }
             appState.results = appState.results.map(r => computeSyncedResultMetrics(r));
             persistLocalAndBroadcast();
             refreshAllUI();
-            showToast('Seluruh nilai telah dihitung ulang sesuai bobot butir soal!', 'success');
+            showToast('Seluruh nilai telah dihitung ulang sesuai bobot butir soal terbaru!', 'success');
         };
 
         window.exportResultsToCSV = function() {
-            const rows = getVisibleResults().map(r => computeSyncedResultMetrics(r));
-            if (rows.length === 0) { showToast('Belum ada data nilai untuk diunduh.', 'warning'); return; }
-            const headers = ['No', 'NISN', 'Nama Siswa', 'Kelas', 'Mata Pelajaran', 'Skor', 'Total Bobot', 'Nilai Akhir', 'Waktu Selesai'];
-            const csvLines = [headers.join(';')];
-            rows.forEach((r, idx) => {
-                csvLines.push([idx + 1, `"${r.nisn}"`, `"${r.studentName}"`, `"${r.className}"`, `"${r.subject}"`, r.earnedPoints, r.totalPoints, r.score, `"${r.submittedAt}"`].join(';'));
-            });
+            const cls = document.getElementById('resultFilterClass')?.value || 'ALL';
+            const subj = document.getElementById('resultFilterSubject')?.value || 'ALL';
+            const rows = getVisibleResults()
+                .map(r => computeSyncedResultMetrics(r))
+                .filter(r => (cls === 'ALL' || normalizeClassLabel(r.className) === cls) && (subj === 'ALL' || r.subject === subj));
+            if (rows.length === 0) { showToast('Tidak ada data nilai untuk diunduh.', 'warning'); return; }
+
+            const headers = ['No', 'Nama Siswa', 'NISN', 'Kelas', 'Mata Pelajaran', 'Skor', 'Total Bobot', 'Nilai Akhir', 'Waktu'];
+            const csvLines = [headers.join(',')].concat(rows.map((r, i) => [
+                i + 1, `"${r.studentName}"`, `"${r.nisn}"`, `"${r.className}"`, `"${r.subject}"`, r.earnedPoints, r.totalPoints, r.score, `"${r.submittedAt}"`
+            ].join(',')));
+
             const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `Rekap_Nilai_CBT_SDN_Panyepen1.csv`;
+            a.download = `Rekap_Nilai_CBT_${cls.replace(/\s+/g, '_')}.csv`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -4063,241 +4111,27 @@ Kunci: Matahari, angin, dan air`;
         };
 
         window.exportResultsToPDF = function() {
-            const rows = getVisibleResults().map(r => computeSyncedResultMetrics(r));
-            if (rows.length === 0) { showToast('Belum ada data nilai untuk dicetak.', 'warning'); return; }
+            if (!window.jspdf) { showToast('Library PDF belum termuat.', 'error'); return; }
+            const cls = document.getElementById('resultFilterClass')?.value || 'ALL';
+            const subj = document.getElementById('resultFilterSubject')?.value || 'ALL';
+            const rows = getVisibleResults()
+                .map(r => computeSyncedResultMetrics(r))
+                .filter(r => (cls === 'ALL' || normalizeClassLabel(r.className) === cls) && (subj === 'ALL' || r.subject === subj));
+            if (rows.length === 0) { showToast('Tidak ada data nilai untuk diunduh.', 'warning'); return; }
+
             const { jsPDF } = window.jspdf;
             const docPdf = new jsPDF();
             docPdf.setFontSize(13);
             docPdf.text('REKAPITULASI NILAI UJIAN CBT - UPTD SDN PANYEPEN 1', 14, 16);
+            docPdf.setFontSize(10);
+            docPdf.text(`Kelas: ${cls} | Mata Pelajaran: ${subj}`, 14, 23);
+
             docPdf.autoTable({
-                startY: 24,
-                head: [['No', 'NISN', 'Nama Siswa', 'Kelas', 'Mata Pelajaran', 'Nilai']],
-                body: rows.map((r, i) => [i + 1, r.nisn, r.studentName, r.className, r.subject, r.score])
+                startY: 28,
+                head: [['No', 'Nama Siswa', 'NISN', 'Kelas', 'Mata Pelajaran', 'Skor', 'Nilai']],
+                body: rows.map((r, i) => [i + 1, r.studentName, r.nisn, r.className, r.subject, `${r.earnedPoints}/${r.totalPoints}`, r.score])
             });
-            docPdf.save('Rekap_Nilai_CBT_SDN_Panyepen1.pdf');
-        };
-
-        // =====================================================================
-        // MANAJEMEN DATA SISWA & IMPOR EXCEL
-        // =====================================================================
-        function renderStudentTable() {
-            const tbody = document.getElementById('studentsTableBody');
-            const summaryGrid = document.getElementById('studentClassSummaryCards');
-            if (!tbody) return;
-
-            const allStudents = appState.students || [];
-            document.getElementById('badgeTotalStudents').textContent = getVisibleStudents().length;
-
-            if (summaryGrid) {
-                summaryGrid.innerHTML = ALL_CLASSES.map(cls => {
-                    const count = allStudents.filter(s => normalizeClassLabel(s.className) === cls).length;
-                    return `
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-700">${cls}</span>
-                            <span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-900 font-extrabold text-xs">${count}</span>
-                        </div>
-                    `;
-                }).join('');
-            }
-
-            const filterCls = document.getElementById('filterStudentClass')?.value || 'ALL';
-            const search = (document.getElementById('searchStudentInput')?.value || '').toLowerCase();
-
-            const list = getVisibleStudents().filter(s => {
-                if (filterCls !== 'ALL' && normalizeClassLabel(s.className) !== filterCls) return false;
-                if (search && !`${s.nisn} ${s.name} ${s.birthPlace || ''} ${s.birthDate || ''}`.toLowerCase().includes(search)) return false;
-                return true;
-            });
-
-            if (list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400 text-xs">Belum ada data siswa. Silakan unggah Excel atau tambah siswa secara manual.</td></tr>`;
-                return;
-            }
-
-            tbody.innerHTML = list.map((s, idx) => {
-                const ttl = [s.birthPlace, s.birthDate].filter(Boolean).join(', ') || '-';
-                return `
-                    <tr class="hover:bg-slate-50">
-                        <td class="p-3.5 text-xs font-bold text-slate-500">${idx + 1}</td>
-                        <td class="p-3.5 font-mono font-bold text-slate-900">${s.nisn}</td>
-                        <td class="p-3.5 font-bold text-slate-800">${s.name}</td>
-                        <td class="p-3.5 text-xs text-slate-600">${ttl}</td>
-                        <td class="p-3.5"><span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-bold text-xs">${s.className}</span></td>
-                        <td class="p-3.5 text-right space-x-1">
-                            <button onclick="openStudentFormModal('${s.nisn}')" class="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600 text-xs"><i class="fa-solid fa-pen"></i></button>
-                            <button onclick="deleteSingleStudent('${s.nisn}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 text-xs"><i class="fa-solid fa-trash"></i></button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
-        window.openStudentFormModal = function(nisn = '') {
-            const modal = document.getElementById('studentFormModal');
-            const existing = nisn ? (appState.students || []).find(s => s.nisn === nisn) : null;
-            document.getElementById('studentModalTitle').textContent = existing ? 'Edit Data Siswa' : 'Tambah Data Siswa';
-            document.getElementById('editStudentOriginalNisn').value = existing ? existing.nisn : '';
-            document.getElementById('studentNisnInput').value = existing ? existing.nisn : '';
-            document.getElementById('studentNameInput').value = existing ? existing.name : '';
-            document.getElementById('studentBirthPlaceInput').value = existing ? (existing.birthPlace || '') : '';
-            document.getElementById('studentBirthDateInput').value = existing ? (existing.birthDate || '') : '';
-            const clsSel = document.getElementById('studentClassSelect');
-            if (isWaliRole()) {
-                clsSel.value = currentSession.assignedClass;
-                clsSel.disabled = true;
-            } else {
-                clsSel.disabled = false;
-                clsSel.value = existing ? existing.className : 'Kelas 1';
-            }
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        };
-
-        window.closeStudentFormModal = function() {
-            const modal = document.getElementById('studentFormModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        };
-
-        window.handleSaveSingleStudent = async function(e) {
-            e.preventDefault();
-            const origNisn = document.getElementById('editStudentOriginalNisn').value;
-            const nisn = document.getElementById('studentNisnInput').value.replace(/\D/g, '').trim();
-            const name = document.getElementById('studentNameInput').value.trim().toUpperCase();
-            const birthPlace = document.getElementById('studentBirthPlaceInput').value.trim();
-            const birthDate = document.getElementById('studentBirthDateInput').value.trim();
-            const className = isWaliRole() ? currentSession.assignedClass : document.getElementById('studentClassSelect').value;
-
-            if (!nisn || !name) { showToast('NISN dan Nama Siswa wajib diisi!', 'warning'); return; }
-
-            const list = [...(appState.students || [])];
-            const idx = list.findIndex(s => s.nisn === (origNisn || nisn));
-            const record = { nisn, name, birthPlace, birthDate, className };
-            if (idx >= 0) list[idx] = record;
-            else list.push(record);
-
-            appState.students = list;
-            closeStudentFormModal();
-            await saveStateToStorage(false);
-            showToast('Data siswa berhasil disimpan!', 'success');
-        };
-
-        window.deleteSingleStudent = async function(nisn) {
-            appState.students = (appState.students || []).filter(s => s.nisn !== nisn);
-            await saveStateToStorage(false);
-            showToast('Data siswa dihapus.', 'info');
-        };
-
-        window.clearAllStudentsPrompt = function() {
-            showConfirmModal({
-                title: "Kosongkan Database Siswa?",
-                message: "Data siswa pada kelas aktif akan dihapus dari database.",
-                type: "danger",
-                confirmText: "Kosongkan",
-                onConfirm: async () => {
-                    if (isWaliRole()) {
-                        appState.students = (appState.students || []).filter(s => normalizeClassLabel(s.className) !== currentSession.assignedClass);
-                    } else {
-                        appState.students = [];
-                    }
-                    await saveStateToStorage(false);
-                    showToast('Database siswa berhasil dikosongkan.', 'info');
-                }
-            });
-        };
-
-        window.handleStudentExcelUpload = function(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async (e) => {
-                try {
-                    const workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-                    const imported = [];
-                    workbook.SheetNames.forEach(sheetName => {
-                        const sheetClass = normalizeClassLabel(sheetName);
-                        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
-                        rows.forEach(row => {
-                            const keys = Object.keys(row);
-                            const nisnKey = keys.find(k => k.toUpperCase().includes('NISN'));
-                            const nameKey = keys.find(k => k.toUpperCase().includes('NAMA'));
-                            const clsKey = keys.find(k => k.toUpperCase().includes('KELAS'));
-                            const tpKey = keys.find(k => k.toUpperCase().includes('TEMPAT'));
-                            const tlKey = keys.find(k => k.toUpperCase().includes('TANGGAL') || k.toUpperCase().includes('LAHIR'));
-
-                            const nisn = String(row[nisnKey] || '').replace(/\D/g, '').trim();
-                            const name = String(row[nameKey] || '').trim().toUpperCase();
-                            const cls = normalizeClassLabel(row[clsKey] || sheetClass || (isWaliRole() ? currentSession.assignedClass : 'Kelas 1'));
-                            if (nisn && name) {
-                                if (isWaliRole() && cls !== currentSession.assignedClass) return;
-                                imported.push({
-                                    nisn,
-                                    name,
-                                    birthPlace: tpKey ? String(row[tpKey] || '').trim() : '',
-                                    birthDate: tlKey && tlKey !== tpKey ? String(row[tlKey] || '').trim() : '',
-                                    className: cls
-                                });
-                            }
-                        });
-                    });
-
-                    if (imported.length === 0) {
-                        showToast('Tidak ditemukan data siswa yang valid pada file Excel.', 'warning');
-                        return;
-                    }
-
-                    const byNisn = new Map((appState.students || []).map(s => [s.nisn, s]));
-                    imported.forEach(s => byNisn.set(s.nisn, s));
-                    appState.students = Array.from(byNisn.values());
-                    await saveStateToStorage(false);
-                    showToast(`Berhasil mengimpor ${imported.length} data siswa!`, 'success');
-                } catch (err) {
-                    showToast('Gagal memproses file Excel: ' + err.message, 'error');
-                } finally {
-                    event.target.value = '';
-                }
-            };
-            reader.readAsArrayBuffer(file);
-        };
-
-        window.downloadStudentExcelTemplate = function() {
-            const sample = [
-                { NISN: '0148829101', 'NAMA SISWA': 'AHMAD FAUZAN', 'TEMPAT LAHIR': 'Pamekasan', 'TANGGAL LAHIR': '12 Mei 2015', KELAS: 'Kelas 5' },
-                { NISN: '0148829102', 'NAMA SISWA': 'SITI AISYAH', 'TEMPAT LAHIR': 'Pamekasan', 'TANGGAL LAHIR': '20 Agustus 2015', KELAS: 'Kelas 5' }
-            ];
-            const ws = XLSX.utils.json_to_sheet(sample);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'DATA_SISWA');
-            XLSX.writeFile(wb, 'Template_Data_Siswa_SDN_Panyepen1.xlsx');
-        };
-
-        window.openAllExamCardsModal = function() {
-            const list = getVisibleStudents();
-            if (list.length === 0) { showToast('Belum ada data siswa untuk dicetak kartunya.', 'warning'); return; }
-            const area = document.getElementById('examCardPrintArea');
-            area.innerHTML = list.map(s => `
-                <div class="exam-card-item p-4 rounded-2xl border-2 border-slate-800 bg-white space-y-2">
-                    <div class="border-b-2 border-slate-800 pb-2 text-center">
-                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">PEMERINTAH KABUPATEN PAMEKASAN</p>
-                        <h4 class="text-xs font-extrabold text-slate-950">UPTD SDN PANYEPEN 1</h4>
-                        <p class="text-[10px] font-bold text-blue-900">KARTU PESERTA UJIAN CBT</p>
-                    </div>
-                    <div class="text-xs space-y-1">
-                        <div class="flex justify-between"><span class="text-slate-500">Nama Peserta</span><span class="font-extrabold text-slate-900">${s.name}</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">NISN / Username</span><span class="font-mono font-extrabold text-blue-900">${s.nisn}</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">Kelas</span><span class="font-bold text-slate-800">${s.className}</span></div>
-                    </div>
-                </div>
-            `).join('');
-            const modal = document.getElementById('examCardModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        };
-
-        window.closeExamCardModal = function() {
-            const modal = document.getElementById('examCardModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
+            docPdf.save(`Rekap_Nilai_CBT_${cls.replace(/\s+/g, '_')}.pdf`);
         };
 
         window.closeReviewModal = function() {
@@ -4314,7 +4148,6 @@ Kunci: Matahari, angin, dan air`;
                 closeReviewModal();
                 return;
             }
-
             const idx = appState.results.findIndex(r => r.id === activeReviewResultId);
             if (idx === -1) {
                 closeReviewModal();
@@ -4323,12 +4156,11 @@ Kunci: Matahari, angin, dan air`;
 
             const inputs = document.querySelectorAll('.review-item-score-input');
             const updatedItemScores = { ...(appState.results[idx].itemScores || {}) };
-
             inputs.forEach(inp => {
-                const qId = inp.dataset.qid;
+                const qid = inp.dataset.qid;
                 const maxW = parseFloat(inp.dataset.max) || 0;
                 const val = Math.min(maxW, Math.max(0, parseFloat(inp.value) || 0));
-                if (qId) updatedItemScores[qId] = val;
+                if (qid) updatedItemScores[qid] = val;
             });
 
             const updatedRecord = computeSyncedResultMetrics({
@@ -4339,51 +4171,308 @@ Kunci: Matahari, angin, dan air`;
 
             appState.results[idx] = updatedRecord;
 
-            const subIdx = subCollectionResults.findIndex(r => r.id === updatedRecord.id);
-            if (subIdx !== -1) subCollectionResults[subIdx] = updatedRecord;
-            const mainIdx = mainDocResults.findIndex(r => r.id === updatedRecord.id);
-            if (mainIdx !== -1) mainDocResults[mainIdx] = updatedRecord;
-
             if (db && updatedRecord.nisn && updatedRecord.examId) {
                 try {
-                    await setDoc(
-                        doc(db, 'artifacts', appId, 'public', 'data', 'sdn_panyepen1_cbt', 'main_state', 'results', `${updatedRecord.nisn}_${updatedRecord.examId}`),
-                        updatedRecord,
-                        { merge: true }
-                    );
+                    const resDocId = `${updatedRecord.nisn}_${updatedRecord.examId}`;
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sdn_panyepen1_cbt', 'main_state', 'results', resDocId), updatedRecord, { merge: true });
                 } catch (e) {}
             }
 
+            subCollectionResults = mergeUniqueResults(subCollectionResults, [updatedRecord]);
             persistLocalAndBroadcast();
             refreshAllUI();
             closeReviewModal();
-            showToast(`Hasil koreksi ${updatedRecord.studentName} berhasil disimpan (Nilai Akhir: ${updatedRecord.score})!`, 'success');
+            showToast(`Hasil koreksi untuk ${updatedRecord.studentName} berhasil disimpan (Nilai: ${updatedRecord.score})!`, 'success');
+        };
+
+        // =====================================================================
+        // DATABASE SISWA, IMPOR EXCEL & KARTU UJIAN
+        // =====================================================================
+        window.renderStudentTable = function() {
+            const tbody = document.getElementById('studentsTableBody');
+            const summaryGrid = document.getElementById('studentClassSummaryCards');
+            if (!tbody) return;
+
+            const allStudents = appState.students || [];
+            document.getElementById('badgeTotalStudents').textContent = getVisibleStudents().length;
+
+            if (summaryGrid) {
+                summaryGrid.innerHTML = ALL_CLASSES.map(cls => {
+                    const count = allStudents.filter(s => normalizeClassLabel(s.className) === cls).length;
+                    return `
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-700">${cls}</span>
+                            <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold text-xs">${count}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const clsFilter = document.getElementById('filterStudentClass')?.value || 'ALL';
+            const search = (document.getElementById('searchStudentInput')?.value || '').toLowerCase();
+
+            const visible = getVisibleStudents().filter(s => {
+                if (clsFilter !== 'ALL' && normalizeClassLabel(s.className) !== clsFilter) return false;
+                if (search && !`${s.nisn} ${s.name} ${s.birthPlace || ''} ${s.birthDate || ''}`.toLowerCase().includes(search)) return false;
+                return true;
+            });
+
+            if (visible.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400 text-xs">Belum ada data siswa terdaftar.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = visible.map((s, idx) => {
+                const ttl = [s.birthPlace, s.birthDate].filter(Boolean).join(', ') || '-';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3.5 text-xs font-bold text-slate-500">${idx + 1}</td>
+                        <td class="p-3.5 font-mono font-bold text-xs text-slate-900">${s.nisn}</td>
+                        <td class="p-3.5 font-bold text-slate-800">${s.name}</td>
+                        <td class="p-3.5 text-xs text-slate-600">${ttl}</td>
+                        <td class="p-3.5"><span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-bold text-xs">${s.className}</span></td>
+                        <td class="p-3.5 text-right space-x-1 whitespace-nowrap">
+                            <button onclick="openSingleExamCardModal('${s.nisn}')" title="Cetak Kartu" class="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600 text-xs"><i class="fa-solid fa-id-card"></i></button>
+                            <button onclick="openStudentFormModal('${s.nisn}')" title="Edit" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 text-xs"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteSingleStudent('${s.nisn}')" title="Hapus" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 text-xs"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.openStudentFormModal = function(nisn = null) {
+            const modal = document.getElementById('studentFormModal');
+            const titleEl = document.getElementById('studentModalTitle');
+            const origInp = document.getElementById('editStudentOriginalNisn');
+            const nisnInp = document.getElementById('studentNisnInput');
+            const nameInp = document.getElementById('studentNameInput');
+            const bpInp = document.getElementById('studentBirthPlaceInput');
+            const bdInp = document.getElementById('studentBirthDateInput');
+            const clsSel = document.getElementById('studentClassSelect');
+
+            if (nisn) {
+                const st = (appState.students || []).find(s => s.nisn === nisn);
+                if (!st) return;
+                titleEl.textContent = 'Edit Data Siswa';
+                origInp.value = st.nisn;
+                nisnInp.value = st.nisn;
+                nameInp.value = st.name;
+                bpInp.value = st.birthPlace || '';
+                bdInp.value = st.birthDate || '';
+                clsSel.value = normalizeClassLabel(st.className) || 'Kelas 1';
+            } else {
+                titleEl.textContent = 'Tambah Data Siswa';
+                origInp.value = '';
+                nisnInp.value = '';
+                nameInp.value = '';
+                bpInp.value = '';
+                bdInp.value = '';
+                clsSel.value = isWaliRole() ? currentSession.assignedClass : 'Kelas 1';
+            }
+            clsSel.disabled = isWaliRole();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeStudentFormModal = function() {
+            const modal = document.getElementById('studentFormModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        window.handleSaveSingleStudent = async function(e) {
+            e.preventDefault();
+            const origNisn = document.getElementById('editStudentOriginalNisn').value.trim();
+            const nisn = document.getElementById('studentNisnInput').value.trim();
+            const name = document.getElementById('studentNameInput').value.trim().toUpperCase();
+            const birthPlace = document.getElementById('studentBirthPlaceInput').value.trim();
+            const birthDate = document.getElementById('studentBirthDateInput').value.trim();
+            const className = isWaliRole() ? currentSession.assignedClass : document.getElementById('studentClassSelect').value;
+
+            if (!nisn || !name) return;
+            appState.students = appState.students || [];
+
+            if (origNisn) {
+                const idx = appState.students.findIndex(s => s.nisn === origNisn);
+                if (idx !== -1) appState.students[idx] = { nisn, name, birthPlace, birthDate, className };
+            } else {
+                const existIdx = appState.students.findIndex(s => s.nisn === nisn);
+                if (existIdx !== -1) appState.students[existIdx] = { nisn, name, birthPlace, birthDate, className };
+                else appState.students.push({ nisn, name, birthPlace, birthDate, className });
+            }
+
+            closeStudentFormModal();
+            await saveStateToStorage(false);
+            showToast('Data siswa berhasil disimpan & disinkronkan!', 'success');
+        };
+
+        window.deleteSingleStudent = async function(nisn) {
+            appState.students = (appState.students || []).filter(s => s.nisn !== nisn);
+            await saveStateToStorage(false);
+            showToast('Data siswa dihapus.', 'info');
+        };
+
+        window.clearAllStudentsPrompt = function() {
+            showConfirmModal({
+                title: "Kosongkan Database Siswa?",
+                message: "Seluruh data siswa pada kelas yang ditampilkan akan dihapus.",
+                type: "danger",
+                confirmText: "Kosongkan",
+                onConfirm: async () => {
+                    if (isWaliRole()) {
+                        appState.students = (appState.students || []).filter(s => normalizeClassLabel(s.className) !== currentSession.assignedClass);
+                    } else {
+                        appState.students = [];
+                    }
+                    await saveStateToStorage(false);
+                    showToast('Database siswa dikosongkan.', 'info');
+                }
+            });
+        };
+
+        window.downloadStudentExcelTemplate = function() {
+            if (!window.XLSX) { showToast('Library Excel belum siap.', 'error'); return; }
+            const wb = XLSX.utils.book_new();
+            const sampleRows = [
+                { NISN: '0154829101', 'NAMA SISWA': 'AHMAD FAUZAN', 'TEMPAT LAHIR': 'Pamekasan', 'TANGGAL LAHIR': '12 Mei 2015', KELAS: 'Kelas 5' },
+                { NISN: '0154829102', 'NAMA SISWA': 'SITI AISYAH', 'TEMPAT LAHIR': 'Pamekasan', 'TANGGAL LAHIR': '04 Agustus 2015', KELAS: 'Kelas 5' }
+            ];
+            const ws = XLSX.utils.json_to_sheet(sampleRows);
+            XLSX.utils.book_append_sheet(wb, ws, 'DATA_SISWA');
+            XLSX.writeFile(wb, 'Template_Siswa_SDN_Panyepen_1.xlsx');
+        };
+
+        window.handleStudentExcelUpload = async function(event) {
+            const file = event.target.files[0];
+            if (!file || !window.XLSX) return;
+            try {
+                const buffer = await file.arrayBuffer();
+                const wb = XLSX.read(buffer, { type: 'array' });
+                const imported = [];
+
+                wb.SheetNames.forEach(sheetName => {
+                    const sheetClass = normalizeClassLabel(sheetName);
+                    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+                    rows.forEach(r => {
+                        const keys = Object.keys(r);
+                        const getVal = (patterns) => {
+                            const k = keys.find(key => patterns.some(p => key.toUpperCase().includes(p)));
+                            return k ? String(r[k]).trim() : '';
+                        };
+                        const nisn = getVal(['NISN']);
+                        const name = getVal(['NAMA']);
+                        const birthPlace = getVal(['TEMPAT']);
+                        const birthDate = getVal(['TANGGAL', 'TGL']);
+                        const rawCls = getVal(['KELAS']) || sheetClass;
+                        const className = isWaliRole() ? currentSession.assignedClass : (normalizeClassLabel(rawCls) || 'Kelas 1');
+
+                        if (nisn && name) {
+                            imported.push({ nisn, name: name.toUpperCase(), birthPlace, birthDate, className });
+                        }
+                    });
+                });
+
+                if (imported.length === 0) {
+                    showToast('Tidak ditemukan baris siswa valid (pastikan ada kolom NISN & NAMA).', 'warning');
+                    return;
+                }
+
+                const map = new Map((appState.students || []).map(s => [s.nisn, s]));
+                imported.forEach(s => map.set(s.nisn, s));
+                appState.students = Array.from(map.values());
+                await saveStateToStorage(false);
+                showToast(`Berhasil mengimpor ${imported.length} data siswa!`, 'success');
+            } catch (err) {
+                showToast('Gagal membaca file Excel: ' + err.message, 'error');
+            } finally {
+                event.target.value = '';
+            }
+        };
+
+        function buildExamCardHtml(student) {
+            const ttl = [student.birthPlace, student.birthDate].filter(Boolean).join(', ') || '-';
+            return `
+                <div class="exam-card-item border-2 border-blue-950 rounded-2xl p-4 bg-white space-y-2.5">
+                    <div class="flex items-center justify-between border-b-2 border-blue-950 pb-2">
+                        <div>
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-blue-900">PEMERINTAH KABUPATEN PAMEKASAN</div>
+                            <div class="text-xs font-extrabold text-slate-900">UPTD SDN PANYEPEN 1</div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded bg-blue-950 text-amber-400 font-extrabold text-[10px]">KARTU CBT</span>
+                    </div>
+                    <table class="w-full text-xs">
+                        <tr><td class="py-0.5 text-slate-500 w-28">Nama Peserta</td><td class="font-extrabold text-slate-900">: ${student.name}</td></tr>
+                        <tr><td class="py-0.5 text-slate-500">NISN / Username</td><td class="font-mono font-extrabold text-blue-900">: ${student.nisn}</td></tr>
+                        <tr><td class="py-0.5 text-slate-500">Tempat, Tgl Lahir</td><td class="font-semibold text-slate-700">: ${ttl}</td></tr>
+                        <tr><td class="py-0.5 text-slate-500">Kelas / Ruang</td><td class="font-extrabold text-emerald-700">: ${student.className}</td></tr>
+                    </table>
+                </div>
+            `;
+        }
+
+        window.openSingleExamCardModal = function(nisn) {
+            const st = (appState.students || []).find(s => s.nisn === nisn);
+            if (!st) return;
+            document.getElementById('examCardPrintArea').innerHTML = buildExamCardHtml(st);
+            const modal = document.getElementById('examCardModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.openAllExamCardsModal = function() {
+            const clsFilter = document.getElementById('filterStudentClass')?.value || 'ALL';
+            const list = getVisibleStudents().filter(s => clsFilter === 'ALL' || normalizeClassLabel(s.className) === clsFilter);
+            if (list.length === 0) { showToast('Tidak ada data siswa untuk dicetak kartunya.', 'warning'); return; }
+            document.getElementById('examCardPrintArea').innerHTML = list.map(buildExamCardHtml).join('');
+            const modal = document.getElementById('examCardModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeExamCardModal = function() {
+            const modal = document.getElementById('examCardModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
         };
 
         window.triggerPWAInstall = function() {
-            showToast('Gunakan menu browser (⋮) lalu pilih "Install App / Tambahkan ke Layar Utama".', 'info');
+            showToast('Gunakan menu browser "Install App / Tambahkan ke Layar Utama".', 'info');
         };
 
-        // Init Session & DB
-        (function bootstrapApp() {
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedApiKey = localStorage.getItem(GEMINI_API_KEY_STORAGE);
+            if (savedApiKey) {
+                const keyInp = document.getElementById('geminiApiKeyInput');
+                if (keyInp) keyInp.value = savedApiKey;
+                saveGeminiApiKey();
+            }
+
             try {
-                const savedKey = localStorage.getItem(GEMINI_API_KEY_STORAGE);
-                if (savedKey && document.getElementById('geminiApiKeyInput')) {
-                    document.getElementById('geminiApiKeyInput').value = savedKey;
-                    saveGeminiApiKey();
+                const savedSessionRaw = sessionStorage.getItem(SESSION_ROLE_KEY);
+                if (savedSessionRaw) {
+                    const parsedSession = JSON.parse(savedSessionRaw);
+                    if (parsedSession && (parsedSession.role === 'admin' || (parsedSession.role === 'wali' && ALL_CLASSES.includes(parsedSession.assignedClass)))) {
+                        currentSession = parsedSession;
+                    }
                 }
             } catch (e) {}
 
-            try {
-                const savedSession = JSON.parse(sessionStorage.getItem(SESSION_ROLE_KEY) || 'null');
-                if (savedSession && (savedSession.role === 'admin' || savedSession.role === 'wali')) {
-                    currentSession = savedSession;
+            initDatabase().then(() => {
+                if (isAdminRole() || isWaliRole()) {
+                    setupScopedRealtimeListeners();
                     switchView('viewAdminPortal');
+                    switchAdminTab('tabOverview');
+                } else {
+                    selectLoginRole('admin');
+                    switchView('viewAdminLogin');
                 }
-            } catch (e) {}
-
-            initDatabase();
-        })();
+            });
+        });
     </script>
 </body>
 </html>
